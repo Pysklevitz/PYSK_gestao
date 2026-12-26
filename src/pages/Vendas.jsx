@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Page, Card, Table, Modal, Field, Input, Select, Badge, useStore, LISTAS } from '../components/ui.jsx'
+import { Page, Card, Table, Modal, Field, Input, Select, Badge, Kpi, useStore, LISTAS } from '../components/ui.jsx'
 import { vendaCalc, today } from '../lib/calc.js'
 import { proximoId } from '../lib/db.js'
 import { brl, pct, dt, int } from '../lib/format.js'
 
-export function NovaVenda({ onClose, clienteId }) {
+export function NovaVenda({ onClose, clienteId, inicial }) {
   const { M, db, add, notify } = useStore()
   const P = M.P
   const tabela = [Number(P.preco_kit_1) || 129, Number(P.preco_kit_2) || 119, Number(P.preco_kit_3) || 109]
-  const [h, setH] = useState({ data: today(), cliente_id: clienteId || 'CLI-0001', canal: 'Instagram', forma_pagamento: 'Pix', parcelas: 1, frete_vendedor: 0, status_pagamento: 'Pendente', status_pedido: 'Novo', observacoes: '' })
+  const [h, setH] = useState({ data: today(), cliente_id: clienteId || 'CLI-0001', canal: 'Instagram', forma_pagamento: 'Pix', parcelas: 1, frete_vendedor: 0, status_pagamento: 'Pendente', status_pedido: 'Novo', observacoes: '', ...(inicial?.cab || {}) })
   const [usarKit, setUsarKit] = useState(true)
-  const [itens, setItens] = useState([])
+  const [itens, setItens] = useState(() => (inicial?.itens || []).map((it) => ({ sku: it.sku, quantidade: Number(it.quantidade) || 1, preco_unitario: M.produtosMap[it.sku]?.preco_venda || 0, desconto: 0 })))
   const [salvando, setSalvando] = useState(false)
   const setItem = (i, p) => setItens(itens.map((x, j) => (j === i ? { ...x, ...p } : x)))
   const remover = (i) => setItens(itens.filter((_, j) => j !== i))
@@ -56,7 +56,8 @@ export function NovaVenda({ onClose, clienteId }) {
     if (ok) onClose()
   }
   return (
-    <Modal title="Nova venda" onClose={onClose} wide>
+    <Modal title={inicial ? 'Repetir venda' : 'Nova venda'} onClose={onClose} wide>
+      {inicial && <p className="note" style={{ marginTop: 0 }}>Mesmos perfumes, cliente e forma de pagamento do pedido {inicial.pedido}, com a data de hoje e os preços atuais. Confira antes de registrar.</p>}
       <h4 className="passo">1 · Perfumes <span className="muted">toque para adicionar</span></h4>
       <div className="vitrine">
         {vitrine.length === 0 && <p className="muted">Nenhum perfume com estoque. Faça um envase em Produção antes de vender.</p>}
@@ -137,33 +138,46 @@ export default function Vendas() {
   const [f, setF] = useState({ cliente: '', sku: '', st: sp.get('pend') === '1' ? 'Pendente' : '' })
   useEffect(() => { if (sp.get('nova') === '1') { setNova(true); setSp({}, { replace: true }) } }, [sp])
   const [edit, setEdit] = useState(null)
+  const [repetir, setRepetir] = useState(null)
+  const [busca, setBusca] = useState('')
   const cli = Object.fromEntries(M.clientes.map((c) => [c.id, c.nome]))
-  const rows = useMemo(() => M.vendas.filter((v) => (!f.cliente || v.cliente_id === f.cliente) && (!f.sku || v.sku === f.sku) && (!f.st || v.status_pagamento === f.st)).sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.id.localeCompare(a.id)), [M, f])
+  const termo = busca.trim().toLowerCase()
+  const rows = useMemo(() => M.vendas.filter((v) => (!f.cliente || v.cliente_id === f.cliente) && (!f.sku || v.sku === f.sku) && (!f.st || v.status_pagamento === f.st)
+    && (!termo || [v.pedido, v.id, cli[v.cliente_id], M.produtosMap[v.sku]?.nome].some((x) => String(x || '').toLowerCase().includes(termo)))).sort((a, b) => (b.data || '').localeCompare(a.data || '') || b.id.localeCompare(a.id)), [M, f, termo])
   const s = (k) => rows.filter((v) => !v.cancel).reduce((a, v) => a + v[k], 0)
   return (
     <Page title="Registro de vendas" sub="Cada venda baixa o estoque de produtos acabados, gera contas a receber e alimenta o dashboard." actions={<button className="primary" onClick={() => setNova(true)}>+ Nova venda</button>}>
+      <div className="kpis">
+        <Kpi label="Pedidos" value={int(new Set(rows.filter((v) => !v.cancel).map((v) => v.pedido)).size)} sub={`${int(s('quantidade'))} frasco(s)`} />
+        <Kpi label="Faturado" value={brl(s('total'))} sub={f.cliente || f.sku || f.st || termo ? 'com os filtros abaixo' : 'todas as vendas'} />
+        <Kpi label="Lucro" value={brl(s('lucro'))} sub={`margem ${pct(s('total') ? s('lucro') / s('total') : 0)}`} />
+        <Kpi label="A receber" value={brl(s('saldo_receber'))} sub={s('saldo_receber') > 0.009 ? 'filtre por Pagamento: Pendente' : 'tudo recebido'} />
+      </div>
       <div className="filters">
+        <Field label="Buscar"><Input value={busca} onChange={setBusca} placeholder="pedido, cliente ou perfume…" /></Field>
         <Field label="Cliente"><Select value={f.cliente} onChange={(v) => setF({ ...f, cliente: v || '' })} placeholder="Todos" options={M.clientes.map((c) => ({ v: c.id, l: c.nome }))} /></Field>
         <Field label="Produto"><Select value={f.sku} onChange={(v) => setF({ ...f, sku: v || '' })} placeholder="Todos" options={M.produtos.map((p) => ({ v: p.sku, l: p.nome }))} /></Field>
         <Field label="Pagamento"><Select value={f.st} onChange={(v) => setF({ ...f, st: v || '' })} placeholder="Todos" options={LISTAS.stPag} /></Field>
       </div>
       <Card>
         <Table keyField="id" rows={rows} onRow={setEdit} cols={[
-          { h: 'Pedido', r: (v) => <><b>{v.pedido}</b><div className="muted">{v.id}</div></> }, { h: 'Data', r: (v) => dt(v.data) }, { h: 'Cliente', r: (v) => cli[v.cliente_id] },
+          { h: 'Pedido', r: (v) => <span className="nowrap"><b>{v.pedido}</b><div className="muted">{v.id}</div></span> }, { h: 'Data', r: (v) => <span className="nowrap">{dt(v.data)}</span> }, { h: 'Cliente', r: (v) => cli[v.cliente_id] },
           { h: 'Produto', r: (v) => M.produtosMap[v.sku]?.nome }, { h: 'Qtd', k: 'quantidade', n: 1 }, { h: 'Total', r: (v) => brl(v.total), n: 1 },
           { h: 'Recebido', r: (v) => brl(v.recebido), n: 1 }, { h: 'CPV', r: (v) => brl(v.cpv), n: 1 }, { h: 'Lucro', r: (v) => brl(v.lucro), n: 1 }, { h: 'Margem', r: (v) => pct(v.margem), n: 1 },
-          { h: 'Pagamento', r: (v) => <Badge>{v.status_pagamento}</Badge> }, { h: 'Pedido', r: (v) => <Badge>{v.status_pedido}</Badge> },
+          { h: 'Pagamento', r: (v) => <Badge>{v.status_pagamento}</Badge> }, { h: 'Entrega', k: 'status_pedido_col', r: (v) => <Badge>{v.status_pedido}</Badge> },
         ]} foot={['Totais', '', '', '', int(s('quantidade')), brl(s('total')), brl(s('recebido')), brl(s('cpv')), brl(s('lucro')), pct(s('total') ? s('lucro') / s('total') : 0), '', '']} />
       </Card>
       {nova && <NovaVenda onClose={() => setNova(false)} />}
+      {repetir && <NovaVenda onClose={() => setRepetir(null)} inicial={repetir} />}
       {edit && <Modal title={`Venda ${edit.id} · ${edit.pedido}`} onClose={() => setEdit(null)}>
-        <EditVenda v={edit} M={M} formas={db.formas_pagamento} onSave={async (p) => { if (await upd('vendas', edit.id, p)) setEdit(null) }} />
+        <EditVenda v={edit} M={M} formas={db.formas_pagamento} onSave={async (p) => { if (await upd('vendas', edit.id, p)) setEdit(null) }}
+          onRepetir={() => { const doPedido = db.vendas.filter((x) => x.pedido === edit.pedido); setRepetir({ pedido: edit.pedido, cab: { cliente_id: edit.cliente_id, canal: edit.canal, forma_pagamento: edit.forma_pagamento, parcelas: edit.parcelas || 1 }, itens: doPedido.map((x) => ({ sku: x.sku, quantidade: x.quantidade })) }); setEdit(null) }} />
       </Modal>}
     </Page>
   )
 }
 
-function EditVenda({ v, M, formas, onSave }) {
+function EditVenda({ v, M, formas, onSave, onRepetir }) {
   const [p, setP] = useState({ sku: v.sku, quantidade: v.quantidade, data: v.data, cliente_id: v.cliente_id, canal: v.canal, preco_unitario: v.preco_unitario, desconto: v.desconto, forma_pagamento: v.forma_pagamento, parcelas: v.parcelas, status_pagamento: v.status_pagamento, status_pedido: v.status_pedido, data_recebimento: v.data_recebimento, observacoes: v.observacoes })
   // estoque disponível para troca: o que está livre + o que esta própria venda já reservou
   const disp = (sku) => (M.pa.find((x) => x.sku === sku)?.disponivel ?? 0) + (sku === v.sku && v.status_pedido !== 'Cancelado' ? Number(v.quantidade) : 0)
@@ -190,6 +204,6 @@ function EditVenda({ v, M, formas, onSave }) {
     </div>
     {falta && <p className="note" style={{ color: '#b3261e' }}>Estoque insuficiente: só há {disp(p.sku)} frasco(s) de {M.produtosMap[p.sku]?.nome} disponível(is).</p>}
     <p className="note">Para cancelar, mude o status do pedido para "Cancelado": o frasco volta ao estoque e a receita sai dos indicadores (o histórico é mantido).</p>
-    <div className="modal-foot"><button className="primary" disabled={falta || !(Number(p.quantidade) > 0)} onClick={salvar}>Salvar</button></div>
+    <div className="modal-foot">{onRepetir && <button className="ghost" onClick={onRepetir} title="Abrir uma venda nova com os mesmos perfumes e cliente">Repetir venda</button>}<span style={{ flex: 1 }} /><button className="primary" disabled={falta || !(Number(p.quantidade) > 0)} onClick={salvar}>Salvar</button></div>
   </>)
 }

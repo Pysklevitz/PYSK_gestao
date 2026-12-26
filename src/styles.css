@@ -716,3 +716,10 @@ body.tema-escuro .esq { background: linear-gradient(90deg, #1d1c19 25%, #262420 
   .tela-anim, .modal-bg, .modal, .toast { animation: none; }
   .esq { animation: none; }
 }
+
+/* ===== P1 · tabelas e filtros mais limpos (telas de perfumes) ===== */
+.nowrap { white-space: nowrap; }
+.chk-filtro { white-space: nowrap; align-self: flex-end; }
+tr.click td { transition: background-color var(--t-rapida) ease; }
+td .muted { font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { tr.click td { transition: none; } }

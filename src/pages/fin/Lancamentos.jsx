@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, Modal, Field, Input, Select, Table, Badge, confirmar, perguntar, avisar } from '../../components/ui.jsx'
 import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as excluirDb } from '../../lib/db.js'
 import { brl, dt, int } from '../../lib/format.js'
@@ -91,7 +91,7 @@ export default function Lancamentos({ onNovo }) {
         <Field label="Categoria"><Select value={f.categoria} onChange={(v) => setF({ ...f, categoria: v || '' })} options={[{ v: '', l: 'Todas' }, ...Object.keys(CATEGORIAS)]} /></Field>
         <Field label="Pessoa"><Select value={f.pessoa} onChange={(v) => setF({ ...f, pessoa: v || '' })} options={[{ v: '', l: 'Todas' }, ...F.pessoasLista]} /></Field>
         <Field label="De quem"><Select value={f.natureza} onChange={(v) => setF({ ...f, natureza: v || '' })} options={[{ v: '', l: 'Tudo' }, { v: 'pessoal', l: 'Seu' }, { v: 'terceiro', l: 'Terceiros' }, { v: 'neutro', l: 'Neutros (fatura, transferência…)' }]} /></Field>
-        <label className="chk"><input type="checkbox" checked={f.revisar} onChange={(e) => setF({ ...f, revisar: e.target.checked })} /> Só a revisar ({int(F.L.filter((l) => l.revisar).length)})</label>
+        <label className="chk chk-filtro"><input type="checkbox" checked={f.revisar} onChange={(e) => setF({ ...f, revisar: e.target.checked })} /> Só a revisar ({int(F.L.filter((l) => l.revisar).length)})</label>
       </div>
       <div className="fc-chips fc-modos">
         {[['lista', 'Lista'], ['fatura', 'Por fatura'], ['categoria', 'Por categoria']].map(([k, l]) => <button key={k} className={modo === k ? 'on' : ''} onClick={() => setModo(k)}>{l}</button>)}
@@ -129,17 +129,18 @@ export default function Lancamentos({ onNovo }) {
 }
 
 // ======================= Novo lançamento (calcula a fatura na hora) =======================
-export function NovoLanc({ onClose }) {
+export function NovoLanc({ onClose, inicial }) {
   const { F, db, run } = useStore()
   const hoje = hojeISO()
-  const [x, setX] = useState({ descricao: '', valor: '', data: hoje, conta: F.cartoes.find((c) => c.ativo !== false)?.conta || 'Itaú – cartão', tipo: 'Despesa', categoria: 'Alimentação', subcategoria: 'Restaurante', pessoa: EU, parcelas: 1, obs: '', manual: false, compManual: '', justificativa: '', destino: '', repete: false, tipoFixo: 'Assinatura' })
+  const [x, setX] = useState({ descricao: '', valor: '', data: hoje, conta: F.cartoes.find((c) => c.ativo !== false)?.conta || 'Itaú – cartão', tipo: 'Despesa', categoria: 'Alimentação', subcategoria: 'Restaurante', pessoa: EU, parcelas: 1, obs: '', manual: false, compManual: '', justificativa: '', destino: '', repete: false, tipoFixo: 'Assinatura', ...(inicial || {}) })
   const [novaP, setNovaP] = useState('')
   const set = (k, v) => setX((o) => ({ ...o, [k]: v }))
   const cartao = cartaoDaConta(F, x.conta)
   const ehCart = !!cartao || /cartão/i.test(x.conta)
   const nParc = ehCart && x.tipo === 'Despesa' ? Math.max(1, Number(x.parcelas) || 1) : 1
   const sug = useMemo(() => (x.descricao.length >= 3 ? classificar(x.descricao, F.regras) : {}), [x.descricao, F.regras])
-  useEffect(() => { if (sug.categoria) setX((o) => ({ ...o, categoria: sug.categoria, subcategoria: sug.subcategoria || o.subcategoria, pessoa: sug.pessoa || o.pessoa })) }, [sug.categoria, sug.subcategoria, sug.pessoa])
+  const duplicando = useRef(!!inicial)   // ao duplicar, mantém a categoria do original (não reclassifica pela descrição)
+  useEffect(() => { if (duplicando.current) { duplicando.current = false; return } if (sug.categoria) setX((o) => ({ ...o, categoria: sug.categoria, subcategoria: sug.subcategoria || o.subcategoria, pessoa: sug.pessoa || o.pessoa })) }, [sug.categoria, sug.subcategoria, sug.pessoa])
   const valido = x.descricao && Number(x.valor) > 0 && x.data && (!x.manual || (x.compManual && x.justificativa.trim().length >= 5)) && (x.tipo !== 'Recebimento de terceiro' || (x.pessoa && x.pessoa !== EU))
   const parcelas = valido || Number(x.valor) > 0 ? gerarParcelas({ data: x.data || hoje, valor: Number(x.valor) || 0, descricao: x.descricao || 'Compra', competencia_manual: x.manual && !!x.compManual, competencia: x.compManual }, nParc, cartao) : []
   const fat = cartao && x.data ? faturaDaCompra(cartao, x.data) : null
@@ -166,7 +167,8 @@ export function NovoLanc({ onClose }) {
     if (ok) onClose()
   }
   return (
-    <Modal title="Novo lançamento" onClose={onClose} wide>
+    <Modal title={inicial ? 'Duplicar lançamento' : 'Novo lançamento'} onClose={onClose} wide>
+      {inicial && <p className="note" style={{ marginTop: 0 }}>Cópia do lançamento original com a data de hoje. Confira e ajuste o que precisar antes de salvar.</p>}
       <div className="fc-novo">
         <div className="form">
           <Field label="Descrição" span={2}><Input value={x.descricao} onChange={(v) => set('descricao', v)} placeholder="ex.: Mercado, Uber, Jaqueta…" autoFocus /></Field>
@@ -217,6 +219,7 @@ export function EditLanc({ l, onClose }) {
   const [x, setX] = useState({ ...l })
   const [todos, setTodos] = useState(false)
   const [hist, setHist] = useState(null)
+  const [dup, setDup] = useState(false)
   const parecidos = useMemo(() => {
     const base = String(l.descricao || '').toUpperCase().replace(/\s+\d{2}\/\d{2}$/, '').replace(/\s+-\s+(PARCELA.*|\d+\/\d+)$/, '').slice(0, 18).trim()
     return base.length >= 4 ? F.L.filter((y) => y.id !== l.id && String(y.descricao || '').toUpperCase().includes(base)) : []
@@ -252,6 +255,7 @@ export function EditLanc({ l, onClose }) {
   const [novaP, setNovaP] = useState('')
   const pessoas = [...new Set([...F.pessoasLista, EU, x.pessoa, novaP].filter(Boolean))]
   const terc = natureza(x) === 'terceiro'
+  if (dup) return <NovoLanc onClose={onClose} inicial={{ descricao: String(l.descricao || '').replace(/\s+-\s+parcela\s+\d+\s+de\s+\d+$/i, ''), valor: String(l.valor ?? ''), conta: l.conta, tipo: l.tipo, categoria: l.categoria, subcategoria: l.subcategoria || '', pessoa: l.pessoa || EU, obs: l.obs || '', destino: l.conta_destino || '' }} />
   return (
     <Modal title="Lançamento" onClose={onClose}>
       <div className="form">
@@ -277,6 +281,7 @@ export function EditLanc({ l, onClose }) {
         {acesso.fin && <button className="danger" onClick={() => excluir(false)}>Excluir</button>}
         {acesso.fin && doGrupo.length > 0 && <button className="danger" onClick={() => excluir(true)}>Excluir todas as parcelas</button>}
         {F.tem2 && <button className="ghost" onClick={verHist}>Histórico</button>}
+        {acesso.fin && l.tipo !== 'Pagamento de fatura' && !l.excluido_em && <button className="ghost" onClick={() => setDup(true)} title="Criar um lançamento novo igual a este, com a data de hoje">Duplicar</button>}
         <span style={{ flex: 1 }} />
         <button className="ghost" onClick={onClose}>Cancelar</button>
         {acesso.fin && <button className="primary" disabled={!x.descricao || !(Number(x.valor) > 0)} onClick={salvar}>Salvar</button>}
