@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { loadAll, inserir, atualizar, atualizarVarios, excluir, carregarPerfil } from '../lib/db.js'
+import { loadAll, inserir, atualizar, atualizarVarios, excluir, carregarPerfil, pegarTocadas } from '../lib/db.js'
 import { modelo } from '../lib/calc.js'
 import { finModelo } from '../lib/financas.js'
 
@@ -23,8 +23,17 @@ export function StoreProvider({ children }) {
   const acesso = perfil ? { pysk: perfil.ativo && ['admin', 'operador', 'leitura'].includes(perfil.papel), pyskEdita: perfil.ativo && ['admin', 'operador'].includes(perfil.papel),
     admin: perfil.ativo && perfil.papel === 'admin', fin: perfil.ativo && perfil.financas === 'total', cartoes: perfil.ativo && ['cartoes', 'total'].includes(perfil.financas) } : {}
   const notify = (msg, tipo = 'ok') => { setToast({ msg, tipo }); setTimeout(() => setToast(null), 3800) }
+  // Depois de salvar, relê só as tabelas que mudaram (antes relia o banco inteiro a cada clique)
+  const atualizarTocadas = async () => {
+    const lista = pegarTocadas()
+    if (!lista.length) return
+    const parcial = await loadAll(perfilRef.current, lista)
+    setDb((d) => ({ ...d, ...parcial }))
+  }
   const acao = async (fn, ok) => {
-    try { await fn(); await recarregar(); if (ok) notify(ok) ; return true } catch (e) { notify(e.message, 'erro'); return false }
+    pegarTocadas()
+    try { await fn(); await atualizarTocadas(); if (ok) notify(ok); return true }
+    catch (e) { try { await atualizarTocadas() } catch (e2) { /* noop */ } notify(e.message, 'erro'); return false }
   }
   const api = {
     db, M, F, perfil, acesso, erro, recarregar, notify,

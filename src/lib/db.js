@@ -1,6 +1,5 @@
 // Camada de dados: Supabase (produção) ou modo local (localStorage) com a MESMA interface.
 import { createClient } from '@supabase/supabase-js'
-import seed from './seed.json'
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -18,8 +17,19 @@ const OPCIONAIS = ['fim_perfume', 'caixa_movimentos', 'fin_lancamentos', 'fin_me
 export const TABELAS_FIN = ['fin_lancamentos', 'fin_metas', 'fin_patrimonio', 'fin_regras', 'fin_cartoes', 'fin_faturas', 'fin_config', 'fin_recorrentes', 'fin_contas']   // tabelas novas: se o script do Supabase ainda não rodou, o app abre mesmo assim
 const LS = 'pysk-db-v1'
 
+// Tabelas alteradas desde a última leitura: depois de salvar, o app relê só elas (e não o banco inteiro)
+const tocadas = new Set()
+const tocar = (t) => tocadas.add(t)
+export function pegarTocadas() { const l = [...tocadas]; tocadas.clear(); return l }
+
+// Modo local (sem Supabase): os dados de exemplo só são baixados se ainda não houver nada salvo neste navegador
 function localLoad() {
   try { const x = JSON.parse(localStorage.getItem(LS)); if (x && x.produtos) return x } catch (e) { /* noop */ }
+  throw new Error('Dados locais ainda não carregados.')
+}
+async function localGarantir() {
+  try { const x = JSON.parse(localStorage.getItem(LS)); if (x && x.produtos) return x } catch (e) { /* noop */ }
+  const seed = (await import('./seed.json')).default
   const db = JSON.parse(JSON.stringify(seed)); localStorage.setItem(LS, JSON.stringify(db)); return db
 }
 function localSave(db) { localStorage.setItem(LS, JSON.stringify(db)) }
@@ -35,26 +45,31 @@ export async function carregarPerfil() {
   return { ...p, email: p.email || u.user.email, financas: p.financas || (p.papel === 'admin' ? 'total' : 'nenhum'), ativo: p.ativo !== false }
 }
 
-export async function loadAll(perfil) {
-  if (MODO === 'local') return localLoad()
+async function lerTabela(t) {
+  let rows = [], from = 0
+  for (;;) {
+    const { data, error } = await supabase.from(t).select('*').order(TABELAS[t]).range(from, from + 999)
+    if (error) { if (OPCIONAIS.includes(t)) return []; throw new Error(`${t}: ${error.message}`) }
+    rows = rows.concat(data); if (data.length < 1000) break; from += 1000
+  }
+  return rows
+}
+
+// lista = quais tabelas ler (padrão: todas). Tabelas que o perfil não pode ver voltam vazias.
+export async function loadAll(perfil, lista = Object.keys(TABELAS)) {
+  if (MODO === 'local') { const db = await localGarantir(); return Object.fromEntries(lista.map((t) => [t, db[t] || []])) }
   const out = {}
   const pysk = perfil && perfil.ativo && ['admin', 'operador', 'leitura'].includes(perfil.papel)
   const fin = perfil && perfil.ativo && ['cartoes', 'total'].includes(perfil.financas)
-  await Promise.all(Object.keys(TABELAS).map(async (t) => {
+  await Promise.all(lista.filter((t) => t in TABELAS).map(async (t) => {
     const ehFin = TABELAS_FIN.includes(t)
-    if ((ehFin && !fin) || (!ehFin && !pysk)) { out[t] = []; return }
-    let rows = [], from = 0
-    for (;;) {
-      const { data, error } = await supabase.from(t).select('*').order(TABELAS[t]).range(from, from + 999)
-      if (error) { if (OPCIONAIS.includes(t)) { rows = []; break } throw new Error(`${t}: ${error.message}`) }
-      rows = rows.concat(data); if (data.length < 1000) break; from += 1000
-    }
-    out[t] = rows
+    out[t] = (ehFin && !fin) || (!ehFin && !pysk) ? [] : await lerTabela(t)
   }))
   return out
 }
 
 export async function inserir(tabela, linhas) {
+  tocar(tabela)
   const arr = Array.isArray(linhas) ? linhas : [linhas]
   if (MODO === 'local') {
     const db = localLoad(); const k = TABELAS[tabela]
@@ -79,6 +94,7 @@ export async function inserir(tabela, linhas) {
 }
 
 export async function atualizar(tabela, chave, patch) {
+  tocar(tabela)
   const k = TABELAS[tabela]
   if (MODO === 'local') {
     const db = localLoad(); const i = db[tabela].findIndex((x) => x[k] === chave)
@@ -89,6 +105,7 @@ export async function atualizar(tabela, chave, patch) {
 }
 
 export async function atualizarVarios(tabela, chaves, patch) {
+  tocar(tabela)
   const k = TABELAS[tabela]
   if (MODO === 'local') { const db = localLoad(); const set = new Set(chaves); db[tabela] = db[tabela].map((x) => (set.has(x[k]) ? { ...x, ...patch } : x)); localSave(db); return }
   for (let i = 0; i < chaves.length; i += 200) {
@@ -98,6 +115,7 @@ export async function atualizarVarios(tabela, chaves, patch) {
 }
 
 export async function excluir(tabela, chave) {
+  tocar(tabela)
   const k = TABELAS[tabela]
   if (MODO === 'local') { const db = localLoad(); db[tabela] = db[tabela].filter((x) => x[k] !== chave); localSave(db); return }
   const { error } = await supabase.from(tabela).delete().eq(k, chave)
@@ -106,6 +124,7 @@ export async function excluir(tabela, chave) {
 
 // grava (insere ou atualiza) pela chave
 export async function salvarPorChave(tabela, linha) {
+  tocar(tabela)
   const k = TABELAS[tabela]
   if (MODO === 'local') { const db = localLoad(); db[tabela] = db[tabela] || []; const i = db[tabela].findIndex((x) => x[k] === linha[k]); if (i < 0) db[tabela].push(linha); else db[tabela][i] = { ...db[tabela][i], ...linha }; localSave(db); return }
   const { error } = await supabase.from(tabela).upsert(linha, { onConflict: k })
