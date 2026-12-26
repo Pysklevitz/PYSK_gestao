@@ -126,6 +126,17 @@ export function parcelasFuturas(L) {
   }
   return Object.values(out).sort((a, b) => a.comp.localeCompare(b.comp))
 }
+// Parcelas da MESMA compra vindas de faturas diferentes (importadas mês a mês, sem "grupo"):
+// mesmo cartão, mesma data de compra, mesma descrição e mesmo total de parcelas. Devolve só as PRÓXIMAS (número maior).
+const baseDesc = (d) => String(d || '').toUpperCase().replace(/\s+-\s+(PARCELA.*|\d+\/\d+)$/, '').replace(/\s+\d{2}\/\d{2}$/, '').replace(/\s+/g, ' ').trim()
+export function proximasParcelas(L, l) {
+  if (l.grupo || !l.parcela || !ehCartao(l)) return []
+  const [k, t] = String(l.parcela).split('/').map(Number)
+  if (!(k >= 1 && t > k)) return []
+  const b = baseDesc(l.descricao)
+  return L.filter((y) => y.id !== l.id && !y.grupo && y.conta === l.conta && y.data === l.data && y.parcela && baseDesc(y.descricao) === b && (() => { const [k2, t2] = String(y.parcela).split('/').map(Number); return t2 === t && k2 > k })())
+    .sort((a, c) => a.competencia.localeCompare(c.competencia))
+}
 // quem deve: gasto no cartão por pessoa × Pix recebidos dela (o que ela pagou abate primeiro os meses mais antigos)
 export const DIVIDAS_DESDE = '2026-01'   // controle de quem deve começa nesta fatura (antes disso, considerado acertado)
 export function pessoasDevedoras(L, desde = DIVIDAS_DESDE) {

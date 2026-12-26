@@ -672,15 +672,16 @@ body.tema-escuro .hj-barras i.hoje { background: #f3dca8; }
 :root { --t-rapida: 140ms; --t-media: 220ms; --curva: cubic-bezier(.2, .7, .2, 1); }
 
 /* Troca de tela: entra suave */
-.tela-anim { animation: tela-entra var(--t-media) var(--curva) both; }
-@keyframes tela-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* fill-mode "backwards": terminada a animação, não sobra nenhum transform (senão as janelas abririam no topo da página, e não na tela) */
+.tela-anim { animation: tela-entra 300ms var(--curva) backwards; }
+@keyframes tela-entra { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Janelas (modais) e avisos */
-.modal-bg { animation: fundo-entra var(--t-rapida) ease-out both; }
-.modal { animation: janela-entra var(--t-media) var(--curva) both; }
+.modal-bg { animation: fundo-entra var(--t-rapida) ease-out backwards; }
+.modal { animation: janela-entra var(--t-media) var(--curva) backwards; }
 @keyframes fundo-entra { from { opacity: 0; } to { opacity: 1; } }
 @keyframes janela-entra { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.toast { animation: aviso-entra var(--t-media) var(--curva) both; }
+.toast { animation: aviso-entra var(--t-media) var(--curva) backwards; }
 @keyframes aviso-entra { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Confirmações dentro do app */
@@ -753,7 +754,7 @@ kbd { font-family: var(--sans); font-size: 10.5px; border: 1px solid currentColo
 body.tema-escuro .sheet-busca { background: #1b1a18; border-color: #2a2824; color: #a39b8b; }
 
 .busca-bg { z-index: 70; align-items: flex-start; padding-top: 12vh; }
-.busca { width: 100%; max-width: 620px; background: var(--card); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.35); overflow: hidden; animation: janela-entra var(--t-media) var(--curva) both; border: 1px solid var(--line); }
+.busca { width: 100%; max-width: 620px; background: var(--card); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.35); overflow: hidden; animation: janela-entra var(--t-media) var(--curva) backwards; border: 1px solid var(--line); }
 .busca-campo { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .busca-campo input { flex: 1; border: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); outline: none; padding: 4px 0; min-width: 0; }
 .busca-campo input:focus { outline: none; border: 0; }
@@ -791,3 +792,7 @@ body.tema-escuro .busca-grupo, body.tema-escuro .busca-op .t small, body.tema-es
 /* Sem internet */
 .sem-internet { position: fixed; top: 0; left: 0; right: 0; z-index: 80; background: var(--warnbg); color: var(--warn); border-bottom: 1px solid #e5c766; padding: 8px 16px; font-size: 13px; font-weight: 600; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .busca { animation: none; } }
+
+/* Caixinhas de marcar dentro das janelas: alinhadas à esquerda, junto do texto */
+.chk { justify-content: flex-start; text-align: left; }
+.chk input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--gold); }

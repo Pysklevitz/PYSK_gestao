@@ -92,7 +92,7 @@ function Shell() {
       </aside>
       <main id="conteudo" tabIndex={-1}>
         <Suspense fallback={<Carregando />}>
-        <div className="tela-anim" key={loc.pathname.split('/')[1] || 'inicio'}>
+        <div className="tela-anim" key={loc.pathname}>
         <Routes>
           <Route path="/" element={<Hoje />} />
           <Route path="/painel" element={<Dashboard />} />

@@ -5,7 +5,7 @@ import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as
 import { brl, dt, int } from '../../lib/format.js'
 import {
   EU, CATEGORIAS, TIPOS, CONTAS, nomeMes, nomeMesLongo, gasto, ehCartao, natureza, lerOFX, lerFaturaItau, prepararImportacao,
-  faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar,
+  faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar, proximasParcelas,
 } from '../../lib/financas.js'
 import { reais, novoIdLanc, St } from './comum.jsx'
 
@@ -232,6 +232,8 @@ export function EditLanc({ l, onClose }) {
   const { F, db, run, acesso, notify } = useStore()
   const [x, setX] = useState({ ...l })
   const [todos, setTodos] = useState(false)
+  const proximas = useMemo(() => proximasParcelas(F.L, l), [F.L, l])   // próximas parcelas desta compra em outras faturas
+  const [nasProximas, setNasProximas] = useState(true)
   const [hist, setHist] = useState(null)
   const [dup, setDup] = useState(false)
   const parecidos = useMemo(() => {
@@ -245,15 +247,18 @@ export function EditLanc({ l, onClose }) {
     if (mudouComp && !(x.justificativa || '').trim()) { await avisar('Mudou a competência: escreva uma justificativa.'); return }
     const patch = { data: x.data, competencia: x.competencia, conta: x.conta, tipo: x.tipo, categoria: x.categoria, subcategoria: x.subcategoria, descricao: x.descricao, valor: Number(x.valor), pessoa: x.pessoa || EU, parcela: x.parcela || null, obs: x.obs || null, revisar: false }
     if (F.tem2) { if (mudouComp) { patch.competencia_manual = true; patch.justificativa = x.justificativa } if (x.status_terceiro !== l.status_terceiro) patch.status_terceiro = x.status_terceiro || null }
+    const difere = (y) => y.categoria !== patch.categoria || (y.pessoa || EU) !== patch.pessoa || (y.subcategoria || '') !== (patch.subcategoria || '')
+    const vaiProximas = nasProximas && proximas.some(difere)
     const ok = await run(async () => {
       await atualizar('fin_lancamentos', l.id, patch)
+      if (vaiProximas) await atualizarVarios('fin_lancamentos', proximas.map((y) => y.id), { categoria: patch.categoria, subcategoria: patch.subcategoria, pessoa: patch.pessoa })
       if (doGrupo.length && (patch.categoria !== l.categoria || patch.pessoa !== l.pessoa || patch.subcategoria !== l.subcategoria)) await atualizarVarios('fin_lancamentos', doGrupo.map((y) => y.id), { categoria: patch.categoria, subcategoria: patch.subcategoria, pessoa: patch.pessoa })
       if (todos && parecidos.length) {
         await atualizarVarios('fin_lancamentos', parecidos.map((y) => y.id), { categoria: patch.categoria, subcategoria: patch.subcategoria, ...(ehCartao(l) ? { pessoa: patch.pessoa } : {}), revisar: false })
         const palavra = String(l.descricao || '').toUpperCase().replace(/\s+\d{2}\/\d{2}$/, '').replace(/\s+-\s+(PARCELA.*|\d+\/\d+)$/, '').slice(0, 18).trim()
         await inserir('fin_regras', { id: proximoId(db.fin_regras || [], 'id', 'RG-'), palavra, categoria: patch.categoria, subcategoria: patch.subcategoria, pessoa: ehCartao(l) && patch.pessoa !== EU ? patch.pessoa : null })
       }
-    }, todos && parecidos.length ? `Salvo. ${parecidos.length + 1} lançamentos atualizados e a regra vale para as próximas importações.` : doGrupo.length ? 'Salvo (as outras parcelas da compra também foram atualizadas).' : 'Alterações salvas.')
+    }, todos && parecidos.length ? `Salvo. ${parecidos.length + 1} lançamentos atualizados e a regra vale para as próximas importações.` : vaiProximas ? (proximas.length === 1 ? 'Salvo. A próxima parcela desta compra também foi atualizada.' : `Salvo. As próximas ${proximas.length} parcelas desta compra também foram atualizadas.`) : doGrupo.length ? 'Salvo (as outras parcelas da compra também foram atualizadas).' : 'Alterações salvas.')
     if (ok) onClose()
   }
   const excluir = async (grupo) => {
@@ -290,6 +295,7 @@ export function EditLanc({ l, onClose }) {
       </div>
       {l.competencia_manual && <p className="note">Competência ajustada à mão{l.justificativa ? `: “${l.justificativa}”` : ''}.</p>}
       {doGrupo.length > 0 && <p className="note">Faz parte de uma compra em {doGrupo.length + 1} parcelas. Categoria e pessoa mudam em todas.</p>}
+      {proximas.length > 0 && acesso.fin && <label className="chk" style={{ marginTop: 8 }}><input type="checkbox" checked={nasProximas} onChange={(e) => setNasProximas(e.target.checked)} /> Aplicar categoria e pessoa também {proximas.length === 1 ? 'à próxima parcela' : `às próximas ${proximas.length} parcelas`} desta compra ({proximas.map((y) => `${y.parcela} em ${nomeMes(y.competencia)}`).join(', ')}){proximas.some((y) => (y.pessoa || EU) !== (x.pessoa || EU)) ? ' — hoje estão diferentes' : ''}</label>}
       {parecidos.length > 0 && acesso.fin && <label className="chk" style={{ marginTop: 8 }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Aplicar categoria{ehCartao(l) ? ' e pessoa' : ''} também aos {parecidos.length} parecidos e às próximas importações</label>}
       {hist && <div className="fc-hist">{hist.length ? hist.map((h) => <div key={h.id}><b>{h.acao}</b> · {new Date(h.em).toLocaleString('pt-BR')} · {h.usuario}{h.antes && h.depois ? ` · ${Object.keys(h.depois).filter((k) => !['atualizado_em'].includes(k) && JSON.stringify(h.antes[k]) !== JSON.stringify(h.depois[k])).map((k) => `${k}: ${h.antes[k] ?? '—'} → ${h.depois[k] ?? '—'}`).join('; ')}` : ''}</div>) : <span className="muted">Sem alterações registradas.</span>}</div>}
       <div className="modal-foot">

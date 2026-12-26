@@ -1,5 +1,5 @@
 // Testes obrigatórios do Finance Control 2.0 (npm test)
-import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta } from '../src/lib/financas.js'
+import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas } from '../src/lib/financas.js'
 
 let ok = 0, falhas = 0
 const t = (nome, cond, info = '') => { if (cond) { ok++; console.log('OK  ', nome) } else { falhas++; console.log('FALHA', nome, info) } }
@@ -120,6 +120,14 @@ const sc = saldosContas(FS, '2027-01-31')
 t('Saldo da conta: 1000 + 9000 − 300 − 1000 − 500 = 8200', sc[0].saldo === 8200, sc[0].saldo)
 t('Investimento sai da conta e entra na caixinha', sc[1].saldo === 3000, sc[1].saldo)
 t('Compra no cartão não mexe na conta até pagar a fatura', sinalNaConta({ tipo: 'Transferência', descricao: 'Pix Recebido · X' }) === 1)
+
+// --- parcelas da mesma compra em faturas diferentes ---
+const INV = (id, parc, comp, pessoa = 'Eu') => ({ id, data: '2026-10-06', competencia: comp, conta: 'Itaú – cartão', tipo: 'Despesa', descricao: 'ZP *ALIG INVISALIGN BRSO PAULOBRA', valor: 310.03, parcela: parc, pessoa, origem: 'importado' })
+const LP = [INV('A', '3/12', '2026-12'), INV('B', '4/12', '2027-01', 'Lari'), INV('C', '5/12', '2027-02'), { ...INV('D', '5/12', '2027-02'), data: '2026-10-07' }, { ...INV('E', '5/10', '2027-02') }, { ...INV('F', '5/12', '2027-02'), conta: 'Nubank – cartão' }]
+const pp = proximasParcelas(LP, LP[1])
+t('Próximas parcelas da mesma compra: só a 5/12 do mesmo cartão e data', pp.length === 1 && pp[0].id === 'C', pp.map((x) => x.id))
+t('Parcela anterior não entra (3/12 fica como está)', !proximasParcelas(LP, LP[1]).some((x) => x.id === 'A'))
+t('Última parcela não tem próximas', proximasParcelas([INV('Z', '12/12', '2027-09')], INV('Z', '12/12', '2027-09')).length === 0)
 
 console.log(`\n${ok} OK, ${falhas} falha(s)`)
 if (falhas) process.exit(1)
