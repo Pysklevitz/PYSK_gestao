@@ -919,7 +919,7 @@ body.tema-escuro .busca-grupo, body.tema-escuro .busca-op .t small, body.tema-es
 .story-cab { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700; opacity: .85; position: relative; z-index: 2; }
 .story-cab button { width: 44px; height: 44px; border-radius: 22px; border: 0; background: rgba(0,0,0,.14); color: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .story-zona { position: absolute; top: 80px; bottom: 110px; width: 40%; background: none; border: 0; cursor: pointer; z-index: 1; }
-.story-zona.esq { left: 0; } .story-zona.dir { right: 0; }
+.story-zona.ant { left: 0; } .story-zona.prox { right: 0; }
 .story-corpo { margin-top: auto; margin-bottom: auto; display: flex; flex-direction: column; gap: 14px; animation: tela-entra 300ms var(--curva) backwards; }
 .story-sobre { font-size: 13px; letter-spacing: 1.3px; font-weight: 700; text-transform: uppercase; opacity: .75; }
 .story-grande { font-family: var(--serif); font-size: clamp(44px, 12vw, 64px); font-weight: 700; line-height: .98; word-break: break-word; }

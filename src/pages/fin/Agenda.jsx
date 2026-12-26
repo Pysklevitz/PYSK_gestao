@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useStore, Select, Num } from '../../components/ui.jsx'
 import { salvarPorChave } from '../../lib/db.js'
 import { brl } from '../../lib/format.js'
-import { agendaMes, hojeISO, somaMes, nomeMesLongo, faturasCartao, previsoesRecorrentes } from '../../lib/financas.js'
+import { agendaMes, hojeISO, somaMes, nomeMesLongo, faturasCartao, previsoesRecorrentes, diaDoSalario } from '../../lib/financas.js'
 
 const SEM = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 const COR = { entra: 'var(--fc-pos)', sai: 'var(--fc-neg)', receber: '#b08d57' }
@@ -31,8 +31,8 @@ export default function Agenda() {
   const area = pts.length ? `${linha} L${X(pts[pts.length - 1].dia).toFixed(1)} 70 L${X(pts[0].dia).toFixed(1)} 70 Z` : ''
   const zeroY = Y(0)
 
-  const salDia = Number(F.config.salario_dia) || 5
-  const mudarDiaSalario = (v) => run(() => salvarPorChave('fin_config', { chave: 'salario_dia', valor: String(v) }), `Salário previsto passa a cair no dia ${v}.`)
+  const salDia = F.config.salario_dia || 'ultimo_util'
+  const mudarDiaSalario = (v) => run(() => salvarPorChave('fin_config', { chave: 'salario_dia', valor: String(v) }), v === 'ultimo_util' ? 'Salário previsto passa a cair no último dia útil do mês.' : `Salário previsto passa a cair no dia ${v}.`)
   const mesAnt = () => { const i = meses.indexOf(comp); if (i > 0) { setComp(meses[i - 1]); setSel(1) } }
   const mesProx = () => { const i = meses.indexOf(comp); if (i < meses.length - 1) { setComp(meses[i + 1]); setSel(1) } }
 
@@ -90,14 +90,18 @@ export default function Agenda() {
           {dSel && dSel.eventos.map((e, i) => (
             <div key={i} className="agenda-ev">
               <i style={{ background: COR[e.tipo] }} />
-              <span className="t">{e.t}{e.previsto ? <small> · previsto</small> : null}{e.semDia ? <small> · sem dia cadastrado</small> : null}{e.real && !e.conta_saldo ? <small> · já aconteceu</small> : null}</span>
+              <span className="t">{e.t}{e.previsto && !/previsto/i.test(e.t) ? <small> · previsto</small> : null}{e.semDia ? <small> · sem dia cadastrado</small> : null}{e.real && !e.conta_saldo ? <small> · já aconteceu</small> : null}</span>
               <b style={{ color: COR[e.tipo] }}>{e.tipo === 'sai' ? '− ' : e.tipo === 'entra' ? '+ ' : ''}{brl(Math.abs(e.v))}</b>
             </div>
           ))}
           <div className="agenda-conf">
-            <label>Salário previsto cai no dia
-              <select value={salDia} onChange={(e) => mudarDiaSalario(Number(e.target.value))} disabled={!F.tem2}>{Array.from({ length: 28 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>{d}</option>)}</select>
+            <label>Salário previsto cai
+              <select value={salDia} onChange={(e) => mudarDiaSalario(e.target.value)} disabled={!F.tem2}>
+                <option value="ultimo_util">no último dia útil</option>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={String(d)}>no dia {d}</option>)}
+              </select>
             </label>
+            <small className="muted">Neste mês: dia {diaDoSalario(comp, F.config.salario_dia)}{salDia === 'ultimo_util' ? ' (segunda a sexta; feriados não são considerados). Se antecipar, é só lançar o salário que a previsão some.' : ''}</small>
             <small className="muted">Valor: {brl(Number(F.config.salario_previsto) || 0)} (Planejamento). Entra só enquanto o salário do mês não for lançado.</small>
           </div>
           <p className="agenda-nota">Entra no saldo: o saldo de hoje das contas, lançamentos futuros nelas, vencimento das faturas, fixos que saem da conta e o salário previsto. Gastos do dia a dia no Pix ou débito ainda não lançados não entram.</p>

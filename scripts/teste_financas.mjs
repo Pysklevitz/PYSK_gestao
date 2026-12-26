@@ -1,5 +1,5 @@
 // Testes obrigatórios do Finance Control 2.0 (npm test)
-import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas, agendaMes } from '../src/lib/financas.js'
+import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas, agendaMes, diaDoSalario } from '../src/lib/financas.js'
 
 let ok = 0, falhas = 0
 const t = (nome, cond, info = '') => { if (cond) { ok++; console.log('OK  ', nome) } else { falhas++; console.log('FALHA', nome, info) } }
@@ -153,6 +153,9 @@ t('Salário previsto no dia configurado (25)', dia(25).saldo === 14400 && ag.sal
 t('Menor saldo do mês é apontado', ag.menor && ag.menor.dia >= 20 && ag.menor.saldo === 4400, ag.menor)
 const agF = agendaMes(FT, '2027-02', '2027-01-08')
 t('Mês seguinte continua do saldo final do anterior', agF.saldoInicial === 14400 && agF.dias[0].saldo === 14400, agF.saldoInicial)
+t('Salário no último dia útil: jan/27 termina num domingo → sexta 29', diaDoSalario('2027-01') === 29 && diaDoSalario('2027-01', 'ultimo_util') === 29)
+t('Último dia útil: julho/27 termina sábado → sexta 30; março/27 quarta 31', diaDoSalario('2027-07') === 30 && diaDoSalario('2027-03') === 31)
+t('Dia fixo 31 em fevereiro vira 28', diaDoSalario('2027-02', '31') === 28)
 const FT2 = finModelo({ fin_contas: [], fin_lancamentos: [], fin_config: [{ chave: 'salario_previsto', valor: '0' }] })
 t('Sem saldo informado: avisa (temSaldo falso)', agendaMes(FT2, '2027-01', '2027-01-08').temSaldo === false)
 

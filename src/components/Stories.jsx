@@ -50,8 +50,8 @@ export default function Stories({ itens }) {
           <div ref={caixa} tabIndex={-1} className={'story ' + (s.tema || 'ouro')} role="dialog" aria-modal="true" aria-label={s.nome} onKeyDown={teclas}>
             <div className="story-barras" aria-hidden="true">{itens.map((it, i) => <span key={it.id}><i className={i < aberto ? 'cheia' : i === aberto ? (menosMov() ? 'cheia' : 'andando') : ''} key={i === aberto ? 'a' + aberto : 'x'} style={i === aberto ? { animationDuration: DURACAO + 'ms' } : undefined} /></span>)}</div>
             <div className="story-cab"><span>{s.nome}</span><button onClick={fechar} aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
-            <button className="story-zona esq" onClick={() => ir(-1)} aria-label="Recado anterior" tabIndex={-1} />
-            <button className="story-zona dir" onClick={() => ir(1)} aria-label="Próximo recado" tabIndex={-1} />
+            <button className="story-zona ant" onClick={() => ir(-1)} aria-label="Recado anterior" tabIndex={-1} />
+            <button className="story-zona prox" onClick={() => ir(1)} aria-label="Próximo recado" tabIndex={-1} />
             <div className="story-corpo" key={s.id}>
               <div className="story-sobre">{s.sobre}</div>
               <div className="story-grande">{s.grande}</div>

@@ -610,6 +610,14 @@ export function saldosContas(F, hoje = hojeISO()) {
 // lançamentos futuros nas contas, vencimento das faturas, fixos que saem da conta e o salário previsto (Configuração).
 // Recebimentos de terceiros aparecem como "a receber", mas NÃO entram no saldo (não inventar recebimentos).
 const diasNoMes = (comp) => new Date(+comp.slice(0, 4), +comp.slice(5, 7), 0).getDate()
+// dia do salário: um número (1–31; em mês mais curto vira o último dia) ou "ultimo_util" (padrão: último dia útil, seg a sex; feriados não entram)
+export function diaDoSalario(comp, cfg) {
+  const nd = diasNoMes(comp)
+  if (cfg && cfg !== 'ultimo_util' && Number(cfg) >= 1) return Math.min(nd, Number(cfg))
+  let d = nd
+  while ([0, 6].includes(new Date(+comp.slice(0, 4), +comp.slice(5, 7) - 1, d).getDay())) d--
+  return d
+}
 export function agendaMes(F, comp, hoje = hojeISO(), _cache) {
   const hojeComp = hoje.slice(0, 7)
   const nomes = new Set(F.contas.filter((c) => c.ativo !== false).map((c) => c.nome))
@@ -650,7 +658,7 @@ export function agendaMes(F, comp, hoje = hojeISO(), _cache) {
   const sal = n(F.config.salario_previsto)
   const jaRecebeu = F.L.some((l) => l.data.slice(0, 7) === comp && l.tipo === 'Receita' && l.categoria === 'Salário')
   if (sal > 0 && !jaRecebeu) {
-    const dia = Math.min(nd, Math.max(1, Number(F.config.salario_dia) || 5))
+    const dia = diaDoSalario(comp, F.config.salario_dia)
     const data = `${comp}-${pad(dia)}`
     if (futuro(data)) D[dia - 1].eventos.push({ t: 'Salário previsto', v: sal, tipo: 'entra', previsto: true, conta_saldo: true })
   }
