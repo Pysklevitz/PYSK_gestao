@@ -1,10 +1,11 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import './styles.css'
 import { StoreProvider, useStore, Loading, TemaBotao, aplicarTema, lerTema } from './components/ui.jsx'
 aplicarTema(lerTema())
 import { MODO, supabase } from './lib/db.js'
+import Busca, { useAtalhoBusca } from './components/Busca.jsx'
 import { Ic, Mono } from './components/icons.jsx'
 import Login from './pages/Login.jsx'
 
@@ -44,11 +45,21 @@ const Carregando = () => (
     <div className="esq esq-titulo" /><div className="esq-linha"><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /></div><div className="esq esq-bloco" />
   </div>
 )
+// sabe se o aparelho está sem internet (para avisar antes de alguém tentar salvar)
+function useOnline() {
+  const [on, setOn] = useState(typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+  useEffect(() => { const a = () => setOn(true), b = () => setOn(false); window.addEventListener('online', a); window.addEventListener('offline', b); return () => { window.removeEventListener('online', a); window.removeEventListener('offline', b) } }, [])
+  return on
+}
 const BARRA = ['/', '/vendas', '/clientes']
 
 function Shell() {
   const { M, erro, acesso, perfil } = useStore()
   const [mais, setMais] = useState(false)
+  const [busca, setBusca] = useState(false)
+  const abrirBusca = useCallback(() => { setMais(false); setBusca(true) }, [])
+  useAtalhoBusca(abrirBusca)
+  const online = useOnline()
   const nav = useNavigate()
   const loc = useLocation()
   useEffect(() => { setMais(false); window.scrollTo(0, 0) }, [loc.pathname])
@@ -71,6 +82,7 @@ function Shell() {
       <button type="button" className="pular" onClick={() => document.getElementById('conteudo')?.focus()}>Pular para o conteúdo</button>
       <aside>
         <div className="brand"><Mono size={38} /><div><span className="logo">PYSK</span><span className="maison">Maison Pysklevitz</span></div></div>
+        <button type="button" className="aside-busca" onClick={abrirBusca}><span className="ic">{Ic.busca({ size: 18 })}</span>Buscar<kbd>Ctrl K</kbd></button>
         <nav>{MEU.map(item)}</nav>
         <div className="aside-foot">
           <TemaBotao className="aside-tema" comTexto />
@@ -108,9 +120,12 @@ function Shell() {
         {bnav('/clientes', 'Clientes', 'clientes')}
         <button className={'bn' + (!naBarra ? ' active' : '')} onClick={() => setMais(true)}>{Ic.mais({ size: 22 })}<span>Mais</span></button>
       </nav>
+      <Busca aberta={busca} onFechar={() => setBusca(false)} telas={MEU} />
+      {!online && <div className="sem-internet" role="status">Sem internet. Você pode consultar o que já está na tela, mas nada novo será salvo até a conexão voltar.</div>}
       {mais && <div className="sheet-bg" onMouseDown={(e) => e.target === e.currentTarget && setMais(false)}>
         <div className="sheet">
           <div className="sheet-head"><Mono size={28} /><b>PYSK</b><button className="ghost small" aria-label="Fechar" onClick={() => setMais(false)}>{Ic.fechar({ size: 18 })}</button></div>
+          <button type="button" className="sheet-busca" onClick={abrirBusca}>{Ic.busca({ size: 18 })} Buscar ou lançar…</button>
           <div className="sheet-grid">{MEU.filter(([to]) => !BARRA.includes(to)).map(([to, l, i]) => <NavLink key={to} to={to} className="sheet-item"><span className="ic">{Ic[i]({ size: 22 })}</span>{l}</NavLink>)}</div>
           <div className="sheet-foot">
             <TemaBotao className="ghost small sheet-tema" comTexto />

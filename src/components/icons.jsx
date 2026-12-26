@@ -24,6 +24,7 @@ export const Ic = {
   seta: (p) => <I sw={2} {...p}><path d="M9 6l6 6-6 6" /></I>,
   sair: (p) => <I {...p}><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11" /></I>,
   whats: (p) => <I sw={2} {...p}><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12z" /></I>,
+  busca: (p) => <I {...p}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></I>,
   fechar: (p) => <I sw={2} {...p}><path d="M6 6l12 12M18 6 6 18" /></I>,
   menos: (p) => <I sw={2.2} {...p}><path d="M5 12h14" /></I>,
 }

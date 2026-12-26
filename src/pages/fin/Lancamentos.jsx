@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useStore, Modal, Field, Input, Select, Table, Badge, confirmar, perguntar, avisar } from '../../components/ui.jsx'
 import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as excluirDb } from '../../lib/db.js'
 import { brl, dt, int } from '../../lib/format.js'
@@ -14,7 +15,14 @@ const NAT = { pessoal: 'Seu', terceiro: 'Terceiro', neutro: 'Neutro' }
 export default function Lancamentos({ onNovo }) {
   const { F, db, run, notify } = useStore()
   const q0 = new URLSearchParams(window.location.hash.split('?')[1] || '')
-  const [f, setF] = useState({ texto: '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: q0.get('revisar') === '1' })
+  const [f, setF] = useState({ texto: q0.get('busca') || '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: q0.get('revisar') === '1' })
+  const loc = useLocation()
+  useEffect(() => { const b = new URLSearchParams(loc.search).get('busca'); if (b != null) { setF((o) => ({ ...o, texto: b })); setLixo(false) } }, [loc.search])
+  // Filtros salvos (ficam neste aparelho/navegador)
+  const [salvos, setSalvos] = useState(() => { try { return JSON.parse(localStorage.getItem('pysk-filtros-lanc')) || [] } catch (e) { return [] } })
+  const gravarSalvos = (l) => { setSalvos(l); try { localStorage.setItem('pysk-filtros-lanc', JSON.stringify(l)) } catch (e) { /* noop */ } }
+  const temFiltro = Object.entries(f).some(([, v]) => v)
+  const salvarFiltro = async () => { const nome = await perguntar('Nome deste filtro', { titulo: 'Salvar filtro', dica: 'Ex.: Uber do mês, Gastos da Maria' }); if (nome) { gravarSalvos([...salvos.filter((x) => x.nome !== nome), { nome, f }]); notify(`Filtro “${nome}” salvo.`) } }
   const [modo, setModo] = useState('lista')
   const [lixo, setLixo] = useState(false)
   const [edit, setEdit] = useState(null)
@@ -93,6 +101,11 @@ export default function Lancamentos({ onNovo }) {
         <Field label="De quem"><Select value={f.natureza} onChange={(v) => setF({ ...f, natureza: v || '' })} options={[{ v: '', l: 'Tudo' }, { v: 'pessoal', l: 'Seu' }, { v: 'terceiro', l: 'Terceiros' }, { v: 'neutro', l: 'Neutros (fatura, transferência…)' }]} /></Field>
         <label className="chk chk-filtro"><input type="checkbox" checked={f.revisar} onChange={(e) => setF({ ...f, revisar: e.target.checked })} /> Só a revisar ({int(F.L.filter((l) => l.revisar).length)})</label>
       </div>
+      {(salvos.length > 0 || temFiltro) && <div className="fc-chips filtros-salvos" aria-label="Filtros salvos">
+        {salvos.map((x) => <span key={x.nome} className="chip-salvo"><button className={JSON.stringify(x.f) === JSON.stringify(f) ? 'on' : ''} onClick={() => setF({ ...f, ...x.f })}>{x.nome}</button><button className="x" aria-label={`Apagar o filtro ${x.nome}`} title="Apagar filtro" onClick={() => gravarSalvos(salvos.filter((y) => y.nome !== x.nome))}>×</button></span>)}
+        {temFiltro && <button className="ghost-chip" onClick={salvarFiltro}>+ Salvar este filtro</button>}
+        {temFiltro && <button className="ghost-chip" onClick={() => setF({ texto: '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: false })}>Limpar filtros</button>}
+      </div>}
       <div className="fc-chips fc-modos">
         {[['lista', 'Lista'], ['fatura', 'Por fatura'], ['categoria', 'Por categoria']].map(([k, l]) => <button key={k} className={modo === k ? 'on' : ''} onClick={() => setModo(k)}>{l}</button>)}
         <span style={{ flex: 1 }} />
@@ -139,7 +152,8 @@ export function NovoLanc({ onClose, inicial }) {
   const ehCart = !!cartao || /cartão/i.test(x.conta)
   const nParc = ehCart && x.tipo === 'Despesa' ? Math.max(1, Number(x.parcelas) || 1) : 1
   const sug = useMemo(() => (x.descricao.length >= 3 ? classificar(x.descricao, F.regras) : {}), [x.descricao, F.regras])
-  const duplicando = useRef(!!inicial)   // ao duplicar, mantém a categoria do original (não reclassifica pela descrição)
+  const ehDup = !!inicial && !inicial._auto && Object.keys(inicial).length > 0
+  const duplicando = useRef(ehDup)   // ao duplicar, mantém a categoria do original (não reclassifica pela descrição)
   useEffect(() => { if (duplicando.current) { duplicando.current = false; return } if (sug.categoria) setX((o) => ({ ...o, categoria: sug.categoria, subcategoria: sug.subcategoria || o.subcategoria, pessoa: sug.pessoa || o.pessoa })) }, [sug.categoria, sug.subcategoria, sug.pessoa])
   const valido = x.descricao && Number(x.valor) > 0 && x.data && (!x.manual || (x.compManual && x.justificativa.trim().length >= 5)) && (x.tipo !== 'Recebimento de terceiro' || (x.pessoa && x.pessoa !== EU))
   const parcelas = valido || Number(x.valor) > 0 ? gerarParcelas({ data: x.data || hoje, valor: Number(x.valor) || 0, descricao: x.descricao || 'Compra', competencia_manual: x.manual && !!x.compManual, competencia: x.compManual }, nParc, cartao) : []
@@ -167,8 +181,8 @@ export function NovoLanc({ onClose, inicial }) {
     if (ok) onClose()
   }
   return (
-    <Modal title={inicial ? 'Duplicar lançamento' : 'Novo lançamento'} onClose={onClose} wide>
-      {inicial && <p className="note" style={{ marginTop: 0 }}>Cópia do lançamento original com a data de hoje. Confira e ajuste o que precisar antes de salvar.</p>}
+    <Modal title={ehDup ? 'Duplicar lançamento' : 'Novo lançamento'} onClose={onClose} wide>
+      {ehDup && <p className="note" style={{ marginTop: 0 }}>Cópia do lançamento original com a data de hoje. Confira e ajuste o que precisar antes de salvar.</p>}
       <div className="fc-novo">
         <div className="form">
           <Field label="Descrição" span={2}><Input value={x.descricao} onChange={(v) => set('descricao', v)} placeholder="ex.: Mercado, Uber, Jaqueta…" autoFocus /></Field>
