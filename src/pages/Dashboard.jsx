@@ -1,7 +1,7 @@
 // Painel PYSK — visão executiva do negócio de perfumes
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useStore, useTema, TemaBotao, Field, Input, Select, LISTAS, Table } from '../components/ui.jsx'
+import { useStore, useTema, TemaBotao, Field, Input, Select, LISTAS, Table, Num } from '../components/ui.jsx'
 import { kpis, fluxoMensal, today, recompra } from '../lib/calc.js'
 import { brl, pct, int, mx, dt } from '../lib/format.js'
 import { Barras, MeiaLua, curto, reais } from './fin/comum.jsx'
@@ -114,7 +114,7 @@ export default function Painel() {
         <div className="fc-grade fc-g-hero">
           <section className="fc-hero">
             <div className="fc-hero-l">Lucro líquido · {nomePer.toLowerCase()}</div>
-            <div className={'fc-hero-v' + (K.ll < 0 ? ' neg' : '')}>{K.ll < 0 ? '− ' : ''}{reais(Math.abs(K.ll))}</div>
+            <div className={'fc-hero-v' + (K.ll < 0 ? ' neg' : '')}><Num>{(K.ll < 0 ? '− ' : '') + reais(Math.abs(K.ll))}</Num></div>
             <div className="fc-hero-chips"><span>faturou {curto(K.fl)}</span><span>margem {pct(K.margem_liq, 0)}</span><span>{int(K.pedidos)} pedidos</span></div>
             <div className="fc-spark" aria-hidden="true">{serie.map((m) => <i key={m.idx} className={m.ll < 0 ? 'neg' : ''} style={{ height: 8 + (Math.abs(m.ll) / maxLL) * 46 }} />)}</div>
             <small className="fc-hero-nota">Já descontados custo dos perfumes, taxas, impostos, fretes, despesas fixas e depreciação dos equipamentos.</small>

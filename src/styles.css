@@ -548,9 +548,6 @@ body.tema-escuro .hoje-hero, body.tema-escuro .caixa-hero, body.tema-escuro .fin
 body.tema-escuro .sheet, body.tema-escuro .sheet-head { background: #171715; color: #f3ecdd; }
 body.tema-escuro .sheet-item.active { background: #e7c98f; color: #141413; } body.tema-escuro .sheet-item.active .ic { color: #141413; }
 body.tema-escuro .alert { filter: none; }
-body.tema-escuro .recharts-cartesian-grid line { stroke: #2a2824; }
-body.tema-escuro .recharts-text { fill: #a39b8b; }
-body.tema-escuro .recharts-default-tooltip { background: #171715 !important; border-color: #2a2824 !important; }
 body.tema-escuro .meta-n { background: #2a2419; color: #e7c98f; }
 body.tema-escuro .toast { background: #e7c98f; color: #141413; }
 body.tema-escuro tr.click:active { background: #1f1d19; }
@@ -723,3 +720,25 @@ body.tema-escuro .esq { background: linear-gradient(90deg, #1d1c19 25%, #262420 
 tr.click td { transition: background-color var(--t-rapida) ease; }
 td .muted { font-size: 11.5px; }
 @media (prefers-reduced-motion: reduce) { tr.click td { transition: none; } }
+
+/* ===== P2 · números, desfazer, foco e contraste ===== */
+.num { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Aviso com botão "Desfazer" */
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast-acao { background: none; border: 1px solid currentColor; color: inherit; border-radius: 8px; padding: 5px 12px; font-weight: 700; font-size: 12.5px; cursor: pointer; white-space: nowrap; margin-left: auto; }
+.toast-acao:hover { background: rgba(255, 255, 255, .12); }
+body.tema-escuro .toast-acao:hover { background: rgba(0, 0, 0, .08); }
+
+/* Foco visível ao navegar pelo teclado (Tab) */
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
+nav a:focus-visible, .bottom-nav a:focus-visible { outline-color: var(--gold2); outline-offset: -2px; }
+main:focus { outline: none; }
+.pular { position: fixed; left: 12px; top: -60px; z-index: 100; background: var(--gold2); color: #141413; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+.pular:focus { top: 12px; }
+
+/* Contraste: textos pequenos dourados ficam um pouco mais escuros no tema claro */
+body:not(.tema-escuro) .kpi-s { color: #75683d; }
+body:not(.tema-escuro) .hj-h a { color: #7d6337; }

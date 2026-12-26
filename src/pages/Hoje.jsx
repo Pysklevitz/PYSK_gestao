@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useStore } from '../components/ui.jsx'
+import { useStore, Num } from '../components/ui.jsx'
 import { Ic, Mono } from '../components/icons.jsx'
 import { today, recompra, caixa } from '../lib/calc.js'
 import { faturasCartao, faturaAberta, hojeISO, nomeMes } from '../lib/financas.js'
@@ -81,10 +81,10 @@ export default function Hoje() {
         </div>
       </header>
       <section className="hoje-kpis" aria-label="Resumo do mês">
-        <div><span className="l">Vendas · {MESES[agora.getMonth()].slice(0, 3)}</span><strong>{int(d.n)}</strong><span className="s ok">{d.novos ? `+${d.novos} na semana` : 'nenhuma na semana'}</span></div>
-        <div><span className="l">Faturado no mês</span><strong>{brlCurto(d.fat)}</strong><span className="s">{meta ? `${pct(d.fat / meta, 0)} da meta` : 'sem meta definida'}</span>{meta > 0 && <span className="hk-barra"><i style={{ width: Math.min(100, (d.fat / meta) * 100) + '%' }} /></span>}</div>
-        <div><span className="l">Lucro do mês</span><strong>{brlCurto(d.lucro)}</strong><span className="s">margem {pct(d.fat ? d.lucro / d.fat : 0, 0)}</span></div>
-        <div><span className="l">A receber</span><strong>{brlCurto(d.receber)}</strong><span className={'s' + (d.pendN ? ' warn' : '')}>{d.pendN ? `${d.pendN} pendente(s)` : 'tudo recebido'}</span></div>
+        <div><span className="l">Vendas · {MESES[agora.getMonth()].slice(0, 3)}</span><strong><Num>{int(d.n)}</Num></strong><span className="s ok">{d.novos ? `+${d.novos} na semana` : 'nenhuma na semana'}</span></div>
+        <div><span className="l">Faturado no mês</span><strong><Num>{brlCurto(d.fat)}</Num></strong><span className="s">{meta ? `${pct(d.fat / meta, 0)} da meta` : 'sem meta definida'}</span>{meta > 0 && <span className="hk-barra"><i style={{ width: Math.min(100, (d.fat / meta) * 100) + '%' }} /></span>}</div>
+        <div><span className="l">Lucro do mês</span><strong><Num>{brlCurto(d.lucro)}</Num></strong><span className="s">margem {pct(d.fat ? d.lucro / d.fat : 0, 0)}</span></div>
+        <div><span className="l">A receber</span><strong><Num>{brlCurto(d.receber)}</Num></strong><span className={'s' + (d.pendN ? ' warn' : '')}>{d.pendN ? `${d.pendN} pendente(s)` : 'tudo recebido'}</span></div>
       </section>
 
       <div className="hoje-corpo">

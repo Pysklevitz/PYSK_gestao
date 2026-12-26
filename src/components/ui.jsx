@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { loadAll, inserir, atualizar, atualizarVarios, excluir, carregarPerfil, pegarTocadas } from '../lib/db.js'
+import { loadAll, inserir, atualizar, atualizarVarios, excluir, carregarPerfil, pegarTocadas, TABELAS } from '../lib/db.js'
 import { modelo } from '../lib/calc.js'
 import { finModelo } from '../lib/financas.js'
 
 // ---------- Store global ----------
+const DESFAZ = ['caixa_movimentos', 'fin_patrimonio', 'fin_metas', 'fim_perfume']   // exclusões que oferecem "Desfazer"
 const Ctx = createContext(null)
 export function StoreProvider({ children }) {
   const [db, setDb] = useState(null)
@@ -22,7 +23,9 @@ export function StoreProvider({ children }) {
   const F = useMemo(() => (db ? finModelo(db) : null), [db])
   const acesso = perfil ? { pysk: perfil.ativo && ['admin', 'operador', 'leitura'].includes(perfil.papel), pyskEdita: perfil.ativo && ['admin', 'operador'].includes(perfil.papel),
     admin: perfil.ativo && perfil.papel === 'admin', fin: perfil.ativo && perfil.financas === 'total', cartoes: perfil.ativo && ['cartoes', 'total'].includes(perfil.financas) } : {}
-  const notify = (msg, tipo = 'ok') => { setToast({ msg, tipo }); setTimeout(() => setToast(null), 3800) }
+  // aviso na parte de baixo; com "acao" mostra um botão (ex.: Desfazer) e fica mais tempo na tela
+  const timerToast = useRef(null)
+  const notify = (msg, tipo = 'ok', acao = null) => { clearTimeout(timerToast.current); setToast({ msg, tipo, acao }); timerToast.current = setTimeout(() => setToast(null), acao ? 7000 : 3800) }
   // Depois de salvar, relê só as tabelas que mudaram (antes relia o banco inteiro a cada clique)
   const atualizarTocadas = async () => {
     const lista = pegarTocadas()
@@ -40,12 +43,48 @@ export function StoreProvider({ children }) {
     updMany: (t, ks, p, ok = 'Alterações salvas.') => acao(() => atualizarVarios(t, ks, p), ok),
     add: (t, r, ok = 'Registro salvo.') => acao(() => inserir(t, r), ok),
     upd: (t, k, p, ok = 'Alterações salvas.') => acao(() => atualizar(t, k, p), ok),
-    del: (t, k, ok = 'Registro excluído.') => acao(() => excluir(t, k), ok),
+    // Excluir com "Desfazer": nestas tabelas simples, o registro apagado pode voltar com um clique
+    del: async (t, k, ok = 'Registro excluído.') => {
+      const linha = DESFAZ.includes(t) ? (db?.[t] || []).find((x) => x[TABELAS[t]] === k) : null
+      if (!linha) return acao(() => excluir(t, k), ok)
+      const feito = await acao(() => excluir(t, k), null)
+      if (feito) notify(ok, 'ok', { rotulo: 'Desfazer', fn: () => acao(() => inserir(t, { ...linha }), 'Desfeito: o registro voltou.') })
+      return feito
+    },
     run: acao,
   }
-  return <Ctx.Provider value={api}>{children}{toast && <div className={'toast ' + toast.tipo} role={toast.tipo === 'erro' ? 'alert' : 'status'}>{toast.msg}</div>}<Dialogos /></Ctx.Provider>
+  return <Ctx.Provider value={api}>{children}{toast && <div className={'toast ' + toast.tipo} role={toast.tipo === 'erro' ? 'alert' : 'status'}><span>{toast.msg}</span>{toast.acao && <button type="button" className="toast-acao" onClick={() => { const f = toast.acao.fn; clearTimeout(timerToast.current); setToast(null); f() }}>{toast.acao.rotulo}</button>}</div>}<Dialogos /></Ctx.Provider>
 }
 export const useStore = () => useContext(Ctx)
+
+// ---------- Número que "conta" até o valor (ex.: R$ 1.156,00) ----------
+// Recebe o texto já formatado; anima só a parte numérica. Sem animação para quem pediu menos movimento.
+const RX_NUM = /\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?/
+const lerNum = (txt) => {
+  const m = String(txt).match(RX_NUM); if (!m) return null
+  const [int, dec = ''] = m[0].split(',')
+  return { antes: String(txt).slice(0, m.index), depois: String(txt).slice(m.index + m[0].length), v: Number(int.replace(/\./g, '') + (dec ? '.' + dec : '')), casas: dec.length }
+}
+const menosMovimento = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch (e) { return true } }
+export function Num({ children }) {
+  const txt = String(children ?? '')
+  const alvo = lerNum(txt)
+  const [mostra, setMostra] = useState(() => (alvo && !menosMovimento() ? alvo.antes + (0).toLocaleString('pt-BR', { minimumFractionDigits: alvo.casas, maximumFractionDigits: alvo.casas }) + alvo.depois : txt))
+  const anterior = useRef(alvo ? { ...alvo, v: 0 } : null)
+  useEffect(() => {
+    const ant = anterior.current; anterior.current = alvo
+    if (!alvo || menosMovimento() || !ant || ant.antes !== alvo.antes || ant.depois !== alvo.depois || ant.v === alvo.v) { setMostra(txt); return }
+    let raf; const ini = performance.now(), dur = 650, de = ant.v
+    const passo = (t) => {
+      const p = Math.min(1, (t - ini) / dur), e = 1 - Math.pow(1 - p, 3)
+      setMostra(p >= 1 ? txt : alvo.antes + (de + (alvo.v - de) * e).toLocaleString('pt-BR', { minimumFractionDigits: alvo.casas, maximumFractionDigits: alvo.casas }) + alvo.depois)
+      if (p < 1) raf = requestAnimationFrame(passo)
+    }
+    raf = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(raf)
+  }, [txt])
+  return <span className="num"><span aria-hidden="true">{mostra}</span><span className="sr-only">{txt}</span></span>
+}
 
 // ---------- Confirmações dentro do app (no lugar das janelinhas do navegador) ----------
 // Uso: if (!(await confirmar('Apagar?', { perigo: true, ok: 'Apagar' }))) return
@@ -156,7 +195,7 @@ export const Card = ({ title, children, right, className = '' }) => (
   </section>
 )
 export const Kpi = ({ label, value, sub, tone }) => (
-  <div className={'kpi ' + (tone || '')}><span className="kpi-l">{label}</span><strong className="kpi-v">{value}</strong>{sub && <span className="kpi-s">{sub}</span>}</div>
+  <div className={'kpi ' + (tone || '')}><span className="kpi-l">{label}</span><strong className="kpi-v">{typeof value === 'string' || typeof value === 'number' ? <Num>{value}</Num> : value}</strong>{sub && <span className="kpi-s">{sub}</span>}</div>
 )
 export const Badge = ({ children, tone }) => {
   const t = tone || ({ OK: 'ok', Pago: 'ok', Recebido: 'ok', Entregue: 'ok', 'No prazo': 'ok', 'A vencer': 'ok', Finalizada: 'ok', 'Disponível para venda': 'ok',

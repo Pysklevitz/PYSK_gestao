@@ -215,7 +215,7 @@ export function NovoLanc({ onClose, inicial }) {
 
 // ======================= Editar lançamento =======================
 export function EditLanc({ l, onClose }) {
-  const { F, db, run, acesso } = useStore()
+  const { F, db, run, acesso, notify } = useStore()
   const [x, setX] = useState({ ...l })
   const [todos, setTodos] = useState(false)
   const [hist, setHist] = useState(null)
@@ -248,7 +248,8 @@ export function EditLanc({ l, onClose }) {
     const ok = await run(async () => {
       if (F.tem2) await atualizarVarios('fin_lancamentos', ids, { excluido_em: new Date().toISOString() })
       else for (const id of ids) await excluirDb('fin_lancamentos', id)
-    }, F.tem2 ? 'Movido para a lixeira.' : 'Lançamento excluído.')
+    }, F.tem2 ? null : 'Lançamento excluído.')
+    if (ok && F.tem2) notify(ids.length > 1 ? `${ids.length} parcelas movidas para a lixeira.` : 'Movido para a lixeira.', 'ok', { rotulo: 'Desfazer', fn: () => run(() => atualizarVarios('fin_lancamentos', ids, { excluido_em: null }), ids.length > 1 ? 'Parcelas restauradas.' : 'Lançamento restaurado.') })
     if (ok) onClose()
   }
   const verHist = async () => setHist(await historicoDe(l.id))

@@ -68,6 +68,7 @@ function Shell() {
   const naBarra = BARRA.includes(loc.pathname)
   return (
     <div className="app">
+      <button type="button" className="pular" onClick={() => document.getElementById('conteudo')?.focus()}>Pular para o conteúdo</button>
       <aside>
         <div className="brand"><Mono size={38} /><div><span className="logo">PYSK</span><span className="maison">Maison Pysklevitz</span></div></div>
         <nav>{MEU.map(item)}</nav>
@@ -77,7 +78,7 @@ function Shell() {
           {MODO === 'supabase' && <button className="ghost small" onClick={() => supabase.auth.signOut()}>Sair</button>}
         </div>
       </aside>
-      <main>
+      <main id="conteudo" tabIndex={-1}>
         <Suspense fallback={<Carregando />}>
         <div className="tela-anim" key={loc.pathname.split('/')[1] || 'inicio'}>
         <Routes>

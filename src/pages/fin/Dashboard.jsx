@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useStore } from '../../components/ui.jsx'
+import { useStore, Num } from '../../components/ui.jsx'
 import { brl, pct, dt, int } from '../../lib/format.js'
 import { previsoesRecorrentes, ehCartao, EU, resumo, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, terceiros, progressoMetas, insights, hojeISO, gasto, natureza, somaMes } from '../../lib/financas.js'
 import { curto, reais, Barras, MeiaLua, PALETA, St, corCartao } from './comum.jsx'
@@ -56,7 +56,7 @@ export default function Dashboard() {
       <div className="fc-grade fc-g-hero">
         <section className="fc-hero">
           <div className="fc-hero-l">Resultado pessoal do mês</div>
-          <div className={'fc-hero-v' + (mes.saldo < 0 ? ' neg' : '')}>{mes.saldo < 0 ? '− ' : ''}{reais(Math.abs(mes.saldo))}</div>
+          <div className={'fc-hero-v' + (mes.saldo < 0 ? ' neg' : '')}><Num>{(mes.saldo < 0 ? '− ' : '') + reais(Math.abs(mes.saldo))}</Num></div>
           <div className="fc-hero-chips">
             <span>entrou {curto(mes.receita)}</span><span>seus gastos {curto(mes.despesa)}</span>
             {mes.receita > 0 && <span>{mes.saldo >= 0 ? `guardou ${pct(mes.taxa, 0)}` : 'gastou mais do que entrou'}</span>}
