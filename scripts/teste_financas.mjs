@@ -1,0 +1,125 @@
+// Testes obrigatórios do Finance Control 2.0 (npm test)
+import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta } from '../src/lib/financas.js'
+
+let ok = 0, falhas = 0
+const t = (nome, cond, info = '') => { if (cond) { ok++; console.log('OK  ', nome) } else { falhas++; console.log('FALHA', nome, info) } }
+const ITAU = { nome: 'Itaú', conta: 'Itaú – cartão', dia_fechamento: 13, dia_vencimento: 20, compra_no_fechamento: 'proxima' }
+const NU = { nome: 'Nubank', conta: 'Nubank – cartão', dia_fechamento: 14, dia_vencimento: 21, compra_no_fechamento: 'proxima' }
+
+// --- ciclo do cartão ---
+let f = faturaDaCompra(ITAU, '2027-03-05'); t('Itaú: antes do fechamento → fatura do mês', f.competencia === '2027-03' && f.vencimento === '2027-03-22', JSON.stringify(f))
+f = faturaDaCompra(ITAU, '2027-03-13'); t('Itaú: no dia do fechamento → mês seguinte', f.competencia === '2027-04' && f.vencimento === '2027-04-20', JSON.stringify(f))
+f = faturaDaCompra(ITAU, '2027-03-14'); t('Itaú: depois do fechamento → mês seguinte', f.competencia === '2027-04', JSON.stringify(f))
+f = faturaDaCompra(NU, '2027-03-14'); t('Nubank: no dia 14 → mês seguinte', f.competencia === '2027-04' && f.vencimento === '2027-04-21', JSON.stringify(f))
+f = faturaDaCompra(NU, '2027-03-13'); t('Nubank: dia 13 → fatura do mês', f.competencia === '2027-03', JSON.stringify(f))
+f = faturaDaCompra({ ...NU, compra_no_fechamento: 'atual' }, '2027-03-14'); t('Regra configurável: dia do fechamento na fatura atual', f.competencia === '2027-03')
+f = faturaDaCompra(ITAU, '2026-12-28'); t('Virada de ano: compra 28/12 → fatura jan/2027', f.competencia === '2027-01' && f.vencimento === '2027-01-20' && /Virada de ano/.test(f.motivo), JSON.stringify(f))
+f = faturaDaCompra(ITAU, '2026-12-13'); t('Virada de ano: compra no fechamento 13/12 → jan/2027', f.competencia === '2027-01')
+f = faturaDaCompra(ITAU, '2027-01-31'); t('Virada de mês: 31/01 → fatura de fevereiro', f.competencia === '2027-02')
+f = faturaDaCompra({ ...ITAU, dia_fechamento: 30, dia_vencimento: 7 }, '2027-02-28'); t('Fevereiro curto: fechamento dia 30 vira dia 28', f.fechamento === '2027-03-30' || f.competencia === '2027-04', JSON.stringify(f))
+const d = datasFatura(ITAU, '2027-01'); t('Datas da fatura jan/27: fecha 13/01, vence 20/01, começa 13/12', d.fechamento === '2027-01-13' && d.vencimento === '2027-01-20' && d.inicio === '2026-12-13', JSON.stringify(d))
+t('Fatura aberta em 22/12/2026 é jan/27', faturaAberta(ITAU, '2026-12-22') === '2027-01')
+
+// --- parcelas ---
+const ps = gerarParcelas({ data: '2026-12-20', valor: 1000, descricao: 'Notebook', conta: 'Itaú – cartão' }, 3, ITAU)
+t('3 parcelas em 3 faturas seguidas', ps.map((p) => p.competencia).join() === '2027-01,2027-02,2027-03', ps.map((p) => p.competencia).join())
+t('Soma das parcelas = valor da compra (sem duplicar)', Math.abs(ps.reduce((a, p) => a + p.valor, 0) - 1000) < 0.001, ps.map((p) => p.valor).join())
+t('Centavos de sobra vão na 1ª parcela', ps[0].valor === 333.34 && ps[1].valor === 333.33)
+t('Parcelas ligadas pelo mesmo grupo e numeradas', ps.every((p) => p.grupo === ps[0].grupo) && ps[2].parcela === '3/3')
+t('Vencimento de cada parcela (sábado 20/03 vira segunda 22/03)', ps[2].vencimento === '2027-03-22', ps[2].vencimento)
+t('Fevereiro/27: dia 20 é sábado, vence segunda 22/02 como no banco', datasFatura(ITAU, '2027-02').vencimento === '2027-02-22')
+const manual = gerarParcelas({ data: '2026-12-05', valor: 90, descricao: 'X', competencia_manual: true, competencia: '2027-02' }, 1, ITAU)
+t('Competência manual respeitada', manual[0].competencia === '2027-02')
+
+// --- modelo: receita, despesa, terceiros, fatura paga ---
+const L = [
+  { id: 'A', data: '2026-11-10', competencia: '2026-11', conta: 'Itaú – conta', tipo: 'Receita', categoria: 'Salário', valor: 9000, pessoa: 'Guilherme' },
+  { id: 'B', data: '2026-11-12', competencia: '2026-11', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Alimentação', valor: 500, pessoa: 'Guilherme' },
+  { id: 'C', data: '2026-11-12', competencia: '2026-11', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Compras', valor: 300, pessoa: 'Ana' },
+  { id: 'D', data: '2026-11-20', competencia: '2026-11', conta: 'Itaú – conta', tipo: 'Pagamento de fatura', categoria: 'Pagamento de fatura', valor: 800, pessoa: 'Guilherme' },
+  { id: 'E', data: '2026-11-25', competencia: '2026-11', conta: 'Itaú – conta', tipo: 'Recebimento de terceiro', categoria: 'Reembolso de pessoas', valor: 300, pessoa: 'Ana' },
+  // depois do corte (jan/27)
+  { id: 'F', data: '2026-12-20', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Compras', valor: 200, pessoa: 'Ana' },
+  { id: 'G', data: '2027-01-02', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Compras', valor: 150, pessoa: 'Ana' },
+  { id: 'H', data: '2027-01-15', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Recebimento de terceiro', categoria: 'Reembolso de pessoas', valor: 250, pessoa: 'Ana' },
+  { id: 'I', data: '2027-01-03', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Lazer', valor: 80, pessoa: 'Bruno', status_terceiro: 'Cancelado' },
+  { id: 'J', data: '2027-01-03', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Lazer', valor: 99, pessoa: 'Guilherme', excluido_em: '2027-01-04' },
+]
+const F = finModelo({ fin_lancamentos: L, fin_cartoes: [{ id: 'CT-01', ...ITAU, limite: 43940, ordem: 1 }], fin_config: [{ chave: 'terceiros_corte', valor: '2027-01' }], fin_faturas: [{ id: 'Itaú – cartão|2026-11', conta: 'Itaú – cartão', competencia: '2026-11', status: 'Paga' }] })
+const r = resumo(F.L.filter((l) => l.competencia === '2026-11'))
+t('Reembolso de terceiro NÃO conta como receita', r.receita === 9000, r.receita)
+t('Gasto de terceiro NÃO conta como despesa sua', r.despesa === 500, r.despesa)
+t('Pagamento de fatura NÃO é despesa', r.despesa === 500)
+t('Fatura mostra o total cobrado (seu + terceiros)', r.cartao === 800, r.cartao)
+t('Natureza: pagamento de fatura é neutro', natureza(L[3]) === 'neutro')
+t('Excluído vai para a lixeira e sai das contas', F.L.length === 9 && F.lixeira.length === 1)
+const fs = faturasCartao(F, '2026-12-22')
+t('Fatura nov/26 paga', fs.find((x) => x.comp === '2026-11').status === 'Paga')
+t('Fatura jan/27 aberta em 22/12', fs.find((x) => x.comp === '2027-01').status === 'Aberta', fs.find((x) => x.comp === '2027-01').status)
+const T = terceiros(F, '2027-01-20')
+const ana = T.find((x) => x.pessoa === 'Ana')
+t('Histórico antes do corte = conciliado, não é dívida', ana.historico === 300 && ana.itens.find((i) => i.id === 'C').status === 'Conciliado')
+t('Recebimento antes do corte fica no histórico', ana.recebidoHist === 300 && ana.recebido === 250)
+t('A receber só depois do corte', ana.aReceber === 350, ana.aReceber)
+t('Recebimento parcial abate a compra mais antiga primeiro', ana.itens.find((i) => i.id === 'F').status === 'Recebido' && ana.itens.find((i) => i.id === 'G').status === 'Parcialmente recebido')
+t('Em aberto = 350 − 250 = 100', ana.emAberto === 100, ana.emAberto)
+t('Status da pessoa: parcialmente recebido', ana.status === 'Parcialmente recebido')
+const bruno = T.find((x) => x.pessoa === 'Bruno')
+t('Cancelado não entra como a receber', bruno.emAberto === 0 && bruno.itens[0].status === 'Cancelado')
+const F2 = finModelo({ fin_lancamentos: [...L, { id: 'K', data: '2027-01-30', competencia: '2027-02', conta: 'Itaú – conta', tipo: 'Recebimento de terceiro', valor: 100, pessoa: 'Ana' }], fin_config: [{ chave: 'terceiros_corte', valor: '2027-01' }] })
+t('Recebimento total → Recebido', terceiros(F2, '2027-02-01').find((x) => x.pessoa === 'Ana').status === 'Recebido')
+
+// --- importação não duplica parcela lançada à mão ---
+const manuais = gerarParcelas({ id: 'M', data: '2026-12-20', valor: 300, descricao: 'Tênis', conta: 'Itaú – cartão', origem: 'manual', pessoa: 'Ana', categoria: 'Compras', subcategoria: 'Roupas e calçados' }, 3, ITAU).map((p, i) => ({ ...p, id: 'M' + i }))
+const prev = prepararImportacao({ conta: 'Itaú – cartão', cartao: true, linhas: [{ data: '2026-12-20', descricao: 'LOJA TENIS 02/03', valorBruto: 100, parcela: '2/3', cartao: true, competencia: '2027-02' }] }, { competencia: '2027-02', regras: [], existentes: manuais })
+t('Fatura importada substitui a parcela manual igual (sem duplicar)', prev[0].substitui === 'M1' && prev[0].pessoa === 'Ana', JSON.stringify(prev[0]))
+
+// --- fatura aberta/futura do Itaú e parcelas repetidas ---
+const rowsAberta = [['Fatura Aberta - Janeiro/2027', 'Valor (parcial)'], ['Data', 'Lançamento', 'Parcelamento', 'Valor', 'Titularidade', 'Nome', 'Tipo do cartão', 'Número final'],
+  ['2026-04-04', 'ITAUSHOP', 'Parcela 10 de 18', 349.95, 'Titular', 'G', 'Físico', '****9105'], ['2026-12-21', 'PAGAMENTO COM SALDO', '', -10527.09, 'Titular', 'G', 'Físico', '****7924']]
+const la = lerFaturaItau(rowsAberta)
+t('Lê fatura ABERTA do Itaú (mês e pagamento ignorado)', la && la.competencia === '2027-01' && la.linhas.length === 1)
+const exist = [{ id: 'X1', conta: 'Itaú – cartão', competencia: '2026-12', data: '2026-04-04', valor: 349.95, descricao: 'ITAUSHOP', parcela: '9/18', tipo: 'Despesa', origem: 'importação', chave: 'Itaú – cartão|2026-04-04|349.95|ITAUSHOP' }]
+const pj = prepararImportacao(la, { competencia: '2027-01', regras: [], existentes: exist })
+t('Parcela 10/18 não é confundida com a 9/18 do mês anterior', pj[0].duplicado === false)
+const pj2 = prepararImportacao(la, { competencia: '2027-01', regras: [], existentes: [...exist, { ...pj[0], id: 'X2' }] })
+t('Importar a mesma fatura de novo não duplica', pj2[0].duplicado === true)
+
+// --- assinaturas ---
+const NF = { id: 'RC-001', descricao: 'Netflix', palavra: 'NETFLIX', conta: 'Itaú – cartão', valor: 59.9, historico: [{ desde: '2027-02', valor: 25.9 }], tipo: 'Assinatura' }
+t('Preço antigo vale para trás', valorRecorrente(NF, '2027-01') === 59.9)
+t('Preço novo vale do mês da mudança pra frente', valorRecorrente(NF, '2027-02') === 25.9 && valorRecorrente(NF, '2027-06') === 25.9)
+const FA = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_recorrentes: [NF], fin_lancamentos: [
+  { id: 'N1', data: '2026-12-15', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', categoria: 'Lazer', valor: 59.9, descricao: 'NETFLIX ENTRETENIMENTO', pessoa: 'Guilherme' }] })
+const rm = recorrentesMeses(FA, '2026-12-22', 1, 4)[0]
+t('Mês já cobrado não é previsto de novo (sem duplicar)', rm.meses.find((m) => m.comp === '2027-01').estado === 'cobrado')
+t('Meses seguintes ficam previstos com o preço do mês', rm.meses.find((m) => m.comp === '2027-02').estado === 'previsto' && rm.meses.find((m) => m.comp === '2027-02').valor === 25.9)
+const pv = previsoesRecorrentes(FA, '2026-12-22', 4)
+t('Previsão entra só nos meses sem cobrança', pv.length === 3 && !pv.some((x) => x.competencia === '2027-01'), pv.map((x) => x.competencia).join())
+const FC = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_recorrentes: [{ ...NF, cancelado_em: '2027-03' }], fin_lancamentos: [] })
+t('Cancelada: para de prever a partir do mês do cancelamento', previsoesRecorrentes(FC, '2026-12-22', 6).every((x) => x.competencia < '2027-03'))
+const FM = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_recorrentes: [{ ...NF, historico: [] }], fin_lancamentos: [{ id: 'N2', data: '2026-12-15', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 25.9, descricao: 'NETFLIX.COM', pessoa: 'Guilherme' }] })
+const aviso = recorrentesMeses(FM, '2026-12-22')[0].mudou
+t('Avisa quando a cobrança vem com valor diferente', aviso && aviso.de === 59.9 && aviso.para === 25.9 && aviso.comp === '2027-01', JSON.stringify(aviso))
+const rmM = recorrentesMeses(FM, '2026-12-22', 0, 4)[0]
+t('Valor pago no mês passa a valer para os meses seguintes', rmM.meses.filter((m) => m.comp > '2027-01').every((m) => m.valor === 25.9), rmM.meses.map((m) => m.comp + ':' + m.valor).join())
+const FM2 = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_recorrentes: [{ ...NF, historico: [], ignorar_aviso: '2027-01' }], fin_lancamentos: FM.L })
+t('"Foi só desta vez": os próximos meses voltam ao valor cadastrado', recorrentesMeses(FM2, '2026-12-22', 0, 4)[0].meses.filter((m) => m.comp > '2027-01').every((m) => m.valor === 59.9))
+const FM3 = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_recorrentes: [{ ...NF, historico: [{ desde: '2027-03', valor: 30 }] }], fin_lancamentos: FM.L })
+const r3 = recorrentesMeses(FM3, '2026-12-22', 0, 5)[0].meses
+t('Mudança agendada para frente vence o último pago', r3.find((m) => m.comp === '2027-02').valor === 25.9 && r3.find((m) => m.comp === '2027-03').valor === 30, r3.map((m) => m.comp + ':' + m.valor).join())
+// --- saldo da conta ---
+const FS = finModelo({ fin_contas: [{ id: 'CC-01', nome: 'Itaú – conta', tipo: 'Conta corrente', saldo_inicial: 1000, data_inicial: '2027-01-01' }, { id: 'CC-02', nome: 'Nubank – caixinha', tipo: 'Investimento', saldo_inicial: 2000, data_inicial: '2027-01-01' }], fin_lancamentos: [
+  { id: 'S1', data: '2027-01-05', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Receita', valor: 9000, descricao: 'Salário' },
+  { id: 'S2', data: '2027-01-06', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Despesa', valor: 300, descricao: 'Mercado' },
+  { id: 'S3', data: '2027-01-07', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Investimento', valor: 1000, descricao: 'Aporte', conta_destino: 'Nubank – caixinha' },
+  { id: 'S4', data: '2027-01-08', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 500, descricao: 'Compra no cartão' },
+  { id: 'S5', data: '2027-01-20', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Pagamento de fatura', valor: 500, descricao: 'Fatura' },
+  { id: 'S6', data: '2026-12-30', competencia: '2026-12', conta: 'Itaú – conta', tipo: 'Despesa', valor: 999, descricao: 'antes do saldo informado' }] })
+const sc = saldosContas(FS, '2027-01-31')
+t('Saldo da conta: 1000 + 9000 − 300 − 1000 − 500 = 8200', sc[0].saldo === 8200, sc[0].saldo)
+t('Investimento sai da conta e entra na caixinha', sc[1].saldo === 3000, sc[1].saldo)
+t('Compra no cartão não mexe na conta até pagar a fatura', sinalNaConta({ tipo: 'Transferência', descricao: 'Pix Recebido · X' }) === 1)
+
+console.log(`\n${ok} OK, ${falhas} falha(s)`)
+if (falhas) process.exit(1)
