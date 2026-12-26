@@ -605,6 +605,69 @@ export function saldosContas(F, hoje = hojeISO()) {
   })
 }
 
+// ---------- Linha do tempo do dinheiro: saldo previsto dia a dia ----------
+// Parte do saldo de hoje das contas (o que você informou em Contas) e soma só o que já está no app:
+// lançamentos futuros nas contas, vencimento das faturas, fixos que saem da conta e o salário previsto (Configuração).
+// Recebimentos de terceiros aparecem como "a receber", mas NÃO entram no saldo (não inventar recebimentos).
+const diasNoMes = (comp) => new Date(+comp.slice(0, 4), +comp.slice(5, 7), 0).getDate()
+export function agendaMes(F, comp, hoje = hojeISO(), _cache) {
+  const hojeComp = hoje.slice(0, 7)
+  const nomes = new Set(F.contas.filter((c) => c.ativo !== false).map((c) => c.nome))
+  const saldos = saldosContas(F, hoje).filter((c) => c.saldo != null)
+  const temSaldo = saldos.length > 0
+  let inicio
+  if (comp <= hojeComp) inicio = saldos.reduce((a, c) => a + c.saldo, 0)
+  else inicio = agendaMes(F, somaMes(comp, -1), hoje).saldoFinal
+  const fats = _cache?.fats || faturasCartao(F, hoje)
+  const prevs = (_cache?.prevs || previsoesRecorrentes(F, hoje)).filter((it) => !ehCartao(it) && it.competencia === comp)
+  const nd = diasNoMes(comp)
+  const D = Array.from({ length: nd }, (_, i) => ({ dia: i + 1, data: `${comp}-${pad(i + 1)}`, eventos: [] }))
+  const em = (data) => D[+data.slice(8, 10) - 1]
+  const futuro = (data) => data > hoje
+  // 1) lançamentos nas suas contas (passados: só para consulta; futuros: mexem no saldo previsto)
+  for (const l of F.L) {
+    if (l.data.slice(0, 7) !== comp || ehCartao(l)) continue
+    const daConta = nomes.has(l.conta), praConta = l.conta_destino && nomes.has(l.conta_destino)
+    if (!daConta && !praConta) continue
+    if (daConta && praConta) continue   // entre suas contas: não muda o total
+    const v = praConta ? Math.abs(l.valor) : (l.conta_destino ? -Math.abs(l.valor) : sinalNaConta(l) * Math.abs(l.valor))
+    if (!v) continue
+    em(l.data).eventos.push({ t: l.descricao, v, tipo: v > 0 ? 'entra' : 'sai', conta: l.conta, real: true, conta_saldo: futuro(l.data) })
+  }
+  // 2) faturas que vencem neste mês e ainda não foram pagas
+  for (const f of fats) {
+    if (!f.vencimento || f.vencimento.slice(0, 7) !== comp || f.status === 'Paga' || f.total < 0.01) continue
+    em(f.vencimento).eventos.push({ t: `Fatura ${f.cartao?.nome || f.conta} (${nomeMes(f.comp)})`, v: -Math.round(f.total * 100) / 100, tipo: 'sai', fatura: true, conta_saldo: futuro(f.vencimento), previsto: f.projetado > 0.009 })
+    if (f.terceiros > 0.009) em(f.vencimento).eventos.push({ t: `De terceiros nesta fatura`, v: Math.round(f.terceiros * 100) / 100, tipo: 'receber', conta_saldo: false })
+  }
+  // 3) fixos e assinaturas que saem da conta (não do cartão)
+  for (const it of prevs) {
+    const dia = Math.min(nd, Math.max(1, Number(it.dia) || 10))
+    const data = `${comp}-${pad(dia)}`
+    D[dia - 1].eventos.push({ t: it.descricao, v: -Math.abs(it.valor), tipo: 'sai', previsto: true, semDia: !it.dia, conta_saldo: futuro(data) })
+  }
+  // 4) salário previsto (Configuração), se ainda não entrou neste mês
+  const sal = n(F.config.salario_previsto)
+  const jaRecebeu = F.L.some((l) => l.data.slice(0, 7) === comp && l.tipo === 'Receita' && l.categoria === 'Salário')
+  if (sal > 0 && !jaRecebeu) {
+    const dia = Math.min(nd, Math.max(1, Number(F.config.salario_dia) || 5))
+    const data = `${comp}-${pad(dia)}`
+    if (futuro(data)) D[dia - 1].eventos.push({ t: 'Salário previsto', v: sal, tipo: 'entra', previsto: true, conta_saldo: true })
+  }
+  // saldo dia a dia (a partir de hoje)
+  let saldo = inicio
+  for (const d of D) {
+    for (const e of d.eventos) if (e.conta_saldo) saldo += e.v
+    d.saldo = comp < hojeComp || (comp === hojeComp && d.data < hoje) ? null : Math.round(saldo * 100) / 100
+    d.entra = d.eventos.filter((e) => e.tipo === 'entra').reduce((a, e) => a + e.v, 0)
+    d.sai = -d.eventos.filter((e) => e.tipo === 'sai').reduce((a, e) => a + e.v, 0)
+    d.receber = d.eventos.filter((e) => e.tipo === 'receber').reduce((a, e) => a + e.v, 0)
+  }
+  const comSaldo = D.filter((d) => d.saldo != null)
+  return { comp, dias: D, temSaldo, saldoInicial: Math.round(inicio * 100) / 100, saldoFinal: Math.round(saldo * 100) / 100,
+    menor: comSaldo.length ? comSaldo.reduce((m, d) => (d.saldo < m.saldo ? d : m)) : null, primeiroDiaSemana: new Date(+comp.slice(0, 4), +comp.slice(5, 7) - 1, 1).getDay() }
+}
+
 // ---------- exportação para planilha (mesmos dados do app) ----------
 export function tabelasPlanilha(F) {
   const terc = terceiros(F)

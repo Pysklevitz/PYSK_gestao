@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore, Num } from '../components/ui.jsx'
+import Stories from '../components/Stories.jsx'
 import { Ic, Mono } from '../components/icons.jsx'
 import { today, recompra, caixa } from '../lib/calc.js'
 import { faturasCartao, faturaAberta, hojeISO, nomeMes } from '../lib/financas.js'
@@ -55,7 +56,7 @@ export default function Hoje() {
       .sort((a, b) => a.previsao.localeCompare(b.previsao)).map((o) => ({ id: o.id, nome: (o.produto || '').replace(/ (M|F)$/, ''), q: o.restante, data: o.previsao, pronto: o.previsao <= hj }))
     const proxRec = recompra(M).filter((r) => !r.generico && r.diasRestantes != null && r.diasRestantes > 0 && r.diasRestantes <= 45).slice(0, 4)
       .map((r) => ({ id: r.cliente.id, nome: r.cliente.nome, dias: r.diasRestantes, perf: (r.ultimos || []).join(', ') }))
-    return { dias14, tot14, ant14, ultimas, prontos, chegando, proxRec, frascosProntos: prontos.reduce((a, x) => a + x.q, 0), n: doMes.length, novos: doMes.filter((v) => v.data >= semana).length, fat, lucro, receber: pend.reduce((a, v) => a + v.saldo_receber, 0), pendN: pend.length, tarefas: t }
+    return { rec, dias14, tot14, ant14, ultimas, prontos, chegando, proxRec, frascosProntos: prontos.reduce((a, x) => a + x.q, 0), n: doMes.length, novos: doMes.filter((v) => v.data >= semana).length, fat, lucro, receber: pend.reduce((a, v) => a + v.saldo_receber, 0), pendN: pend.length, tarefas: t }
   }, [M, mes, hj])
 
   const C = useMemo(() => caixa(M), [M])
@@ -64,6 +65,33 @@ export default function Hoje() {
   const var14 = d.ant14 ? d.tot14 / d.ant14 - 1 : null
   const fmtD = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : ''
   const fin = acesso.fin && F && F.L.length > 0 ? (() => { const h = hojeISO(); const k = F.cartoes[0] ? faturaAberta(F.cartoes[0], h) : h.slice(0, 7); return { comp: k, total: faturasCartao(F, h).filter((x) => x.comp === k).reduce((a, x) => a + x.total, 0), teto: F.metas.find((m) => m.tipo === 'teto_cartao')?.valor || 4000 } })() : null
+  // Stories: os recados do dia, com os mesmos números das telas
+  const stories = (() => {
+    const out = []
+    const melhor = d.dias14.reduce((m, x) => (x.v > m.v ? x : m), { v: 0 })
+    out.push({ id: 'vendas', nome: 'Vendas', icone: Ic.vendas({ size: 22 }), tema: 'ouro', sobre: 'Últimos 14 dias', grande: brlCurto(d.tot14),
+      texto: d.tot14 ? `${var14 !== null ? `${var14 >= 0 ? 'Subiu' : 'Caiu'} ${pct(Math.abs(var14), 0)} em relação às duas semanas anteriores. ` : ''}O dia mais forte foi ${fmtD(melhor.iso)}, com ${brl(melhor.v)}.` : 'Nenhuma venda nos últimos 14 dias. Que tal chamar um cliente antigo?',
+      acao: 'Ver painel', to: '/painel' })
+    if (d.rec.length) out.push({ id: 'recompra', nome: 'Recompra', icone: Ic.recompra({ size: 22 }), tema: 'verde', tom: 'alerta', sobre: d.rec.length > 1 ? `${d.rec.length} clientes para chamar` : 'Cliente para chamar', grande: primeiro(d.rec[0].cliente.nome),
+      texto: `${lista(d.rec.map((r) => primeiro(r.cliente.nome)), 3)}: o perfume deve estar acabando. Bom momento para oferecer reposição.`, acao: 'Ver clientes', to: '/clientes' })
+    else if (d.proxRec.length) out.push({ id: 'recompra', nome: 'Recompra', icone: Ic.recompra({ size: 22 }), tema: 'verde', sobre: 'Próxima recompra', grande: primeiro(d.proxRec[0].nome),
+      texto: `O perfume de ${primeiro(d.proxRec[0].nome)} deve acabar em cerca de ${d.proxRec[0].dias} dias${d.proxRec[0].perf ? ` (${d.proxRec[0].perf})` : ''}.`, acao: 'Ver clientes', to: '/clientes' })
+    if (fin) {
+      const fs = faturasCartao(F, hojeISO()).filter((x) => x.comp === fin.comp)
+      const venc = fs.map((x) => x.vencimento).filter(Boolean).sort()[0]
+      const terc = fs.reduce((a, x) => a + x.terceiros, 0)
+      out.push({ id: 'fatura', nome: 'Fatura', icone: Ic.financas({ size: 22 }), tema: 'terra', tom: fin.total > fin.teto ? 'alerta' : '', sobre: `Fatura aberta · ${nomeMes(fin.comp)}`, grande: brlCurto(fin.total),
+        texto: `${venc ? `Vence em ${fmtD(venc)}. ` : ''}${fin.total > fin.teto ? `Está ${brl(fin.total - fin.teto)} acima do teto de ${brl(fin.teto)}.` : `Cabem ${brl(fin.teto - fin.total)} até o teto.`}${terc > 0.009 ? ` ${brl(terc)} são de outras pessoas.` : ''}`,
+        acao: 'Ver cartões', to: '/financas/cartoes' })
+    }
+    const alertaEst = d.tarefas.find((t) => t.to === '/estoque')
+    out.push({ id: 'estoque', nome: 'Estoque', icone: Ic.estoque({ size: 22 }), tema: 'escuro', tom: alertaEst ? 'alerta' : '', sobre: alertaEst ? 'Atenção no estoque' : 'Prontos para vender', grande: `${int(d.frascosProntos)} pronto${d.frascosProntos === 1 ? '' : 's'}`,
+      texto: [alertaEst ? `${alertaEst.t}: ${alertaEst.s}.` : null, d.chegando.length ? `${d.chegando.length} produção(ões) ficam prontas nas próximas semanas.` : null].filter(Boolean).join(' ') || 'Estoque em dia.',
+      acao: 'Ver estoque', to: '/estoque' })
+    if (d.tarefas.length) out.push({ id: 'hoje', nome: 'Para hoje', icone: Ic.alerta({ size: 22 }), tema: 'ouro', tom: 'alerta', sobre: `${d.tarefas.length} pendência${d.tarefas.length > 1 ? 's' : ''}`, grande: d.tarefas[0].t,
+      texto: d.tarefas.slice(0, 3).map((t) => `${t.t}${t.s ? ` (${t.s})` : ''}`).join(' · '), acao: 'Resolver agora', to: d.tarefas[0].to })
+    return out
+  })()
   return (
     <div className="hoje">
       <header className="hoje-hero">
@@ -78,6 +106,7 @@ export default function Hoje() {
               <Link to="/clientes"><b>{int(new Set(M.vendas.filter((v) => !v.cancel && v.cliente_id && v.cliente_id !== 'CLI-0001').map((v) => v.cliente_id)).size)}</b><span>clientes</span></Link>
             </div>
           </div>
+          <Stories itens={stories} />
         </div>
       </header>
       <section className="hoje-kpis" aria-label="Resumo do mês">

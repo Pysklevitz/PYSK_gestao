@@ -43,11 +43,12 @@ export default function Busca({ aberta, onFechar, telas }) {
     const acoes = []
     if (acesso.pysk) acoes.push({ l: 'Nova venda', ic: 'vendas', fazer: ir('/vendas?nova=1'), k: 'nova venda registrar pedido' })
     if (acesso.fin) acoes.push({ l: 'Novo lançamento', ic: 'financas', fazer: () => setLanc({}), manter: true, k: 'novo lancamento gasto despesa receita' })
+    if (acesso.fin) acoes.push({ l: 'Revisão rápida dos lançamentos', ic: 'financas', fazer: ir('/financas/lancamentos?revisao=1'), k: 'revisar revisao classificar categoria pendentes' })
     if (acesso.fin) acoes.push({ l: 'Importar fatura ou extrato', ic: 'financas', fazer: ir('/financas/lancamentos'), k: 'importar fatura extrato ofx excel' })
     acoes.filter((a) => !termo || sem(a.l + ' ' + a.k).includes(termo)).forEach((a) => out.push({ ...a, g: 'Ações' }))
     // 3) telas
     telas.filter(([, l]) => !termo || sem(l).includes(termo)).forEach(([to, l, i]) => out.push({ g: 'Ir para', l, ic: i, fazer: ir(to) }))
-    if (acesso.fin || acesso.cartoes) [['visao', 'Finanças · Dashboard'], ['contas', 'Finanças · Contas'], ['cartoes', 'Finanças · Cartões'], ['lancamentos', 'Finanças · Lançamentos'], ['fixos', 'Finanças · Fixos e assinaturas'], ['terceiros', 'Finanças · Terceiros'], ['planejamento', 'Finanças · Planejamento']]
+    if (acesso.fin || acesso.cartoes) [['visao', 'Finanças · Dashboard'], ['agenda', 'Finanças · Calendário (linha do tempo)'], ['contas', 'Finanças · Contas'], ['cartoes', 'Finanças · Cartões'], ['lancamentos', 'Finanças · Lançamentos'], ['fixos', 'Finanças · Fixos e assinaturas'], ['terceiros', 'Finanças · Terceiros'], ['planejamento', 'Finanças · Planejamento']]
       .filter(([k]) => acesso.fin || k === 'cartoes').filter(([, l]) => termo && sem(l).includes(termo)).forEach(([k, l]) => out.push({ g: 'Ir para', l, ic: 'financas', fazer: ir('/financas/' + k) }))
     // 4) dados (só com 2+ letras)
     if (termo.length >= 2) {

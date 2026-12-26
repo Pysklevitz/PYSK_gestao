@@ -33,10 +33,17 @@ export function StoreProvider({ children }) {
     const parcial = await loadAll(perfilRef.current, lista)
     setDb((d) => ({ ...d, ...parcial }))
   }
+  // Várias gravações ao mesmo tempo (ex.: revisão rápida): só a última a terminar relê, e relê tudo o que mudou
+  const emAndamento = useRef(0)
   const acao = async (fn, ok) => {
-    pegarTocadas()
-    try { await fn(); await atualizarTocadas(); if (ok) notify(ok); return true }
-    catch (e) { try { await atualizarTocadas() } catch (e2) { /* noop */ } notify(e.message, 'erro'); return false }
+    emAndamento.current++
+    let erro = null
+    try { await fn() } catch (e) { erro = e }
+    emAndamento.current--
+    if (emAndamento.current === 0) { try { await atualizarTocadas() } catch (e2) { if (!erro) erro = e2 } }
+    if (erro) { notify(erro.message, 'erro'); return false }
+    if (ok) notify(ok)
+    return true
   }
   const api = {
     db, M, F, perfil, acesso, erro, recarregar, notify,

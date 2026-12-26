@@ -8,16 +8,20 @@ import {
   faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar, proximasParcelas,
 } from '../../lib/financas.js'
 import { reais, novoIdLanc, St } from './comum.jsx'
+import Revisao from './Revisao.jsx'
 
 const NAT = { pessoal: 'Seu', terceiro: 'Terceiro', neutro: 'Neutro' }
 
 // ======================= Lista =======================
 export default function Lancamentos({ onNovo }) {
-  const { F, db, run, notify } = useStore()
+  const { F, db, run, notify, acesso } = useStore()
+  const acessoFin = !!acesso?.fin
   const q0 = new URLSearchParams(window.location.hash.split('?')[1] || '')
   const [f, setF] = useState({ texto: q0.get('busca') || '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: q0.get('revisar') === '1' })
   const loc = useLocation()
-  useEffect(() => { const b = new URLSearchParams(loc.search).get('busca'); if (b != null) { setF((o) => ({ ...o, texto: b })); setLixo(false) } }, [loc.search])
+  useEffect(() => { const q = new URLSearchParams(loc.search); const b = q.get('busca'); if (b != null) { setF((o) => ({ ...o, texto: b })); setLixo(false) } if (q.get('revisao') === '1') setRevisao(true) }, [loc.search])
+  const [revisao, setRevisao] = useState(false)
+  const nRevisar = F.L.filter((l) => l.revisar).length
   // Filtros salvos (ficam neste aparelho/navegador)
   const [salvos, setSalvos] = useState(() => { try { return JSON.parse(localStorage.getItem('pysk-filtros-lanc')) || [] } catch (e) { return [] } })
   const gravarSalvos = (l) => { setSalvos(l); try { localStorage.setItem('pysk-filtros-lanc', JSON.stringify(l)) } catch (e) { /* noop */ } }
@@ -87,6 +91,7 @@ export default function Lancamentos({ onNovo }) {
       <div className="fc-cab">
         <div><div className="fc-eyebrow">Tudo o que entrou e saiu</div><h1>{lixo ? 'Lixeira' : 'Lançamentos'}</h1></div>
         <div className="fc-acoes">
+          {acessoFin && nRevisar > 0 && <button className="secondary rev-abrir" onClick={() => setRevisao(true)}>Revisão rápida <span className="rev-n">{int(nRevisar)}</span></button>}
           <label className="secondary btn-file">Importar arquivo<input type="file" accept=".ofx,.xlsx,.xls,.csv" onChange={(e) => e.target.files[0] && lerArquivo(e.target.files[0])} /></label>
           <button className="primary" onClick={onNovo}>+ Lançamento</button>
         </div>
@@ -125,6 +130,7 @@ export default function Lancamentos({ onNovo }) {
         {lixo && <p className="fc-nota">Nada é apagado de verdade: lançamentos excluídos ficam aqui e podem ser restaurados. Cada alteração fica registrada no histórico.</p>}
       </section>
       {edit && <EditLanc l={edit} onClose={() => setEdit(null)} />}
+      {revisao && <Revisao onFechar={() => setRevisao(false)} />}
       {imp && <Modal title={`Importar ${imp.nome}`} onClose={() => setImp(null)} wide>
         <div className="form">
           <Field label="Conta"><Select value={imp.conta} onChange={(v) => setImp({ ...imp, conta: v })} options={[...new Set([...CONTAS, ...F.cartoes.map((c) => c.conta)])]} /></Field>

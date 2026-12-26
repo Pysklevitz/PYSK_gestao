@@ -1,5 +1,5 @@
 // Testes obrigatórios do Finance Control 2.0 (npm test)
-import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas } from '../src/lib/financas.js'
+import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas, agendaMes } from '../src/lib/financas.js'
 
 let ok = 0, falhas = 0
 const t = (nome, cond, info = '') => { if (cond) { ok++; console.log('OK  ', nome) } else { falhas++; console.log('FALHA', nome, info) } }
@@ -128,6 +128,33 @@ const pp = proximasParcelas(LP, LP[1])
 t('Próximas parcelas da mesma compra: só a 5/12 do mesmo cartão e data', pp.length === 1 && pp[0].id === 'C', pp.map((x) => x.id))
 t('Parcela anterior não entra (3/12 fica como está)', !proximasParcelas(LP, LP[1]).some((x) => x.id === 'A'))
 t('Última parcela não tem próximas', proximasParcelas([INV('Z', '12/12', '2027-09')], INV('Z', '12/12', '2027-09')).length === 0)
+
+// --- linha do tempo do dinheiro ---
+const FT = finModelo({
+  fin_contas: [{ id: 'CC-01', nome: 'Itaú – conta', saldo_inicial: 5000, data_inicial: '2027-01-01' }, { id: 'CC-04', nome: 'Nubank – caixinha', saldo_inicial: 2000, data_inicial: '2027-01-01' }],
+  fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }],
+  fin_config: [{ chave: 'salario_previsto', valor: '10000' }, { chave: 'salario_dia', valor: '25' }],
+  fin_recorrentes: [{ id: 'RC-1', descricao: 'Aluguel', palavra: 'ALUGUEL', valor: 1500, dia: 15, conta: 'Itaú – conta', tipo: 'Conta fixa', categoria: 'Moradia', inicio: '2026-12' }],
+  fin_lancamentos: [
+    { id: 'T1', data: '2027-01-03', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Despesa', valor: 100, descricao: 'Mercado (passado)' },
+    { id: 'T2', data: '2026-12-20', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 800, descricao: 'Compra no cartão', pessoa: 'Guilherme' },
+    { id: 'T3', data: '2026-12-21', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 200, descricao: 'Compra da Ana', pessoa: 'Ana' },
+    { id: 'T4', data: '2027-01-12', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Investimento', valor: 300, descricao: 'Para a caixinha', conta_destino: 'Nubank – caixinha' },
+  ] })
+const ag = agendaMes(FT, '2027-01', '2027-01-08')
+const dia = (k) => ag.dias[k - 1]
+t('Linha do tempo: começa no saldo de hoje das contas (5000 − 100 + 2000)', ag.saldoInicial === 6900, ag.saldoInicial)
+t('Dia passado não tem saldo previsto', dia(3).saldo === null && dia(3).eventos.length === 1)
+t('Fixo da conta sai no dia dele (15)', dia(15).eventos.some((e) => e.t === 'Aluguel' && e.v === -1500) && dia(15).saldo === 5400, dia(15).saldo)
+t('Fatura sai inteira no vencimento (20/01: 1000)', dia(20).eventos.some((e) => e.fatura && e.v === -1000) && dia(20).saldo === 4400, dia(20).saldo)
+t('Parte de terceiros aparece como a receber e não soma no saldo', dia(20).receber === 200 && dia(20).saldo === 4400)
+t('Transferência para a caixinha não muda o total', dia(12).saldo === 6900 && dia(12).eventos.length === 0)
+t('Salário previsto no dia configurado (25)', dia(25).saldo === 14400 && ag.saldoFinal === 14400, ag.saldoFinal)
+t('Menor saldo do mês é apontado', ag.menor && ag.menor.dia >= 20 && ag.menor.saldo === 4400, ag.menor)
+const agF = agendaMes(FT, '2027-02', '2027-01-08')
+t('Mês seguinte continua do saldo final do anterior', agF.saldoInicial === 14400 && agF.dias[0].saldo === 14400, agF.saldoInicial)
+const FT2 = finModelo({ fin_contas: [], fin_lancamentos: [], fin_config: [{ chave: 'salario_previsto', valor: '0' }] })
+t('Sem saldo informado: avisa (temSaldo falso)', agendaMes(FT2, '2027-01', '2027-01-08').temSaldo === false)
 
 console.log(`\n${ok} OK, ${falhas} falha(s)`)
 if (falhas) process.exit(1)

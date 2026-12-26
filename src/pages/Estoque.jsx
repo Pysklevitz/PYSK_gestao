@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import Vitrine from './Vitrine.jsx'
 import { Page, Card, Table, Modal, Field, Input, Select, Badge, Tabs, useStore, LISTAS } from '../components/ui.jsx'
 import { today } from '../lib/calc.js'
 import { proximoId } from '../lib/db.js'
@@ -7,7 +8,7 @@ import { brl, num, int, dt } from '../lib/format.js'
 export default function Estoque() {
   const { M, db, add } = useStore()
   const [bx, setBx] = useState(null)
-  const [tab, setTab] = useState('Insumos')
+  const [tab, setTab] = useState('Vitrine')
   const [mov, setMov] = useState(null)
   const [fc, setFc] = useState('')
   const repor = M.est.filter((e) => e.alerta !== 'OK')
@@ -24,7 +25,8 @@ export default function Estoque() {
         <div className="kpi"><span className="kpi-l">Em maceração</span><strong className="kpi-v">{int(M.pa.reduce((a, x) => a + x.em_processo, 0))} fr.</strong><span className="kpi-s">{brl(M.pa.reduce((a, x) => a + x.custo_processo, 0))}</span></div>
         <div className="kpi"><span className="kpi-l">Alertas de reposição</span><strong className="kpi-v">{repor.length}</strong></div>
       </div>
-      <Tabs tabs={['Insumos', 'Produtos acabados', 'Movimentações', 'Reposição']} value={tab} onChange={setTab} />
+      <Tabs tabs={['Vitrine', 'Insumos', 'Produtos acabados', 'Movimentações', 'Reposição']} value={tab} onChange={setTab} />
+      {tab === 'Vitrine' && <Vitrine M={M} />}
       {tab === 'Insumos' && <Card><Table keyField="codigo" rows={M.est} cols={[
         { h: 'Insumo', r: (e) => <><b>{e.descricao}</b><div className="muted">{e.codigo}</div></> }, { h: 'Un.', k: 'unidade' },
         { h: 'Entradas', r: (e) => num(e.entradas), n: 1 }, { h: 'Consumo', r: (e) => num(e.consumo), n: 1 }, { h: 'Perdas/aj.', r: (e) => num(e.ajustes - e.perdas), n: 1 },
