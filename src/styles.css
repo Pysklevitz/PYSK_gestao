@@ -668,3 +668,6 @@ body.tema-escuro .hj-barras i.hoje { background: #f3dca8; }
 .fc-conta .fc-card-h { flex-wrap: nowrap; align-items: flex-start; } .fc-conta .fc-card-h h2 { font-size: 20px; } .fc-conta .fc-card-h .fc-st { flex-shrink: 0; }
 .fc-explica-acao { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; } .fc-explica-acao span { flex: 1; min-width: 260px; }
 .fc-pares > div { min-width: 0; } .fc-pares b { white-space: nowrap; }
+
+/* P0: espaço reservado enquanto uma tela é baixada pela primeira vez */
+.tela-carregando { min-height: 60vh; }

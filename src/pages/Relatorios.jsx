@@ -1,7 +1,4 @@
 import React, { useState } from 'react'
-import * as XLSX from 'xlsx'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import { Page, Card, Field, Input, useStore } from '../components/ui.jsx'
 import { kpis, fluxoMensal, today } from '../lib/calc.js'
 import { MODO, importarLocal, resetLocal, TABELAS } from '../lib/db.js'
@@ -24,12 +21,14 @@ export default function Relatorios() {
     Baixas_PA: M.baixas.map((b) => ({ ID: b.id, Data: b.data, SKU: b.sku, Qtd: b.quantidade, Motivo: b.motivo, Custo: r2(b.custo), Lote: b.lote, Obs: b.observacao })),
     Movimentacoes: M.ledger.map((m) => ({ Seq: m.seq, Data: m.data, Tipo: m.tipo, Código: m.codigo, Documento: m.documento, Qtd: m.quantidade, Unid: m.unidade, 'Custo unit.': m.custo_unit, Valor: r2(m.valor_ass), Lote: m.lote })),
   })
-  const excel = () => {
+  const excel = async () => {
+    const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
     for (const [n, rows] of Object.entries(planilhas())) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), n)
     XLSX.writeFile(wb, `PYSK_relatorio_${today()}.xlsx`)
   }
-  const pdf = (tipo) => {
+  const pdf = async (tipo) => {
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
     const doc = new jsPDF({ orientation: 'landscape' })
     doc.setFont('times', 'bold'); doc.setFontSize(20); doc.setTextColor(184, 150, 46); doc.text('PYSK · Maison Pysklevitz', 14, 16)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(60); doc.text(`${tipo} — período ${dt(p.ini)} a ${dt(p.fim)} — emitido em ${dt(today())}`, 14, 23)

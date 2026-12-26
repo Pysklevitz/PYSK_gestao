@@ -1,26 +1,34 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import './styles.css'
 import { StoreProvider, useStore, Loading, TemaBotao, aplicarTema, lerTema } from './components/ui.jsx'
 aplicarTema(lerTema())
 import { MODO, supabase } from './lib/db.js'
-import Dashboard from './pages/Dashboard.jsx'
-import Hoje from './pages/Hoje.jsx'
-import Caixa from './pages/Caixa.jsx'
-import Financas from './pages/Financas.jsx'
-import Usuarios from './pages/Usuarios.jsx'
 import { Ic, Mono } from './components/icons.jsx'
-import Produtos from './pages/Produtos.jsx'
-import Vendas from './pages/Vendas.jsx'
-import Estoque from './pages/Estoque.jsx'
-import Producao from './pages/Producao.jsx'
-import Simulador from './pages/Simulador.jsx'
-import Relatorios from './pages/Relatorios.jsx'
-import Clientes from './pages/Clientes.jsx'
-import Financeiro from './pages/Financeiro.jsx'
-import Configuracoes from './pages/Configuracoes.jsx'
 import Login from './pages/Login.jsx'
+
+// Cada tela é baixada só quando é aberta: o app abre mais rápido.
+// Se o app foi atualizado enquanto estava aberto, a tela antiga pode não existir mais: recarrega uma vez para pegar a versão nova.
+const tela = (abrir) => lazy(() => abrir().then((m) => { try { sessionStorage.removeItem('pysk-recarregou') } catch (e) { /* noop */ } return m }).catch((err) => {
+  let ja = false; try { ja = sessionStorage.getItem('pysk-recarregou') === '1'; sessionStorage.setItem('pysk-recarregou', '1') } catch (e) { /* noop */ }
+  if (!ja) { location.reload(); return new Promise(() => {}) }
+  throw err
+}))
+const Dashboard = tela(() => import('./pages/Dashboard.jsx'))
+const Hoje = tela(() => import('./pages/Hoje.jsx'))
+const Caixa = tela(() => import('./pages/Caixa.jsx'))
+const Financas = tela(() => import('./pages/Financas.jsx'))
+const Usuarios = tela(() => import('./pages/Usuarios.jsx'))
+const Produtos = tela(() => import('./pages/Produtos.jsx'))
+const Vendas = tela(() => import('./pages/Vendas.jsx'))
+const Estoque = tela(() => import('./pages/Estoque.jsx'))
+const Producao = tela(() => import('./pages/Producao.jsx'))
+const Simulador = tela(() => import('./pages/Simulador.jsx'))
+const Relatorios = tela(() => import('./pages/Relatorios.jsx'))
+const Clientes = tela(() => import('./pages/Clientes.jsx'))
+const Financeiro = tela(() => import('./pages/Financeiro.jsx'))
+const Configuracoes = tela(() => import('./pages/Configuracoes.jsx'))
 
 // [rota, nome, ícone, quem vê: p = PYSK, f = finanças completas, c = cartões, a = administrador]
 const NAV = [
@@ -30,6 +38,8 @@ const NAV = [
   ['/usuarios', 'Usuários', 'clientes', 'a'],
 ].map(([to, l, i, q = 'p']) => [to, l, i, q])
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
+// enquanto uma tela é baixada (fração de segundo; só na primeira vez)
+const Carregando = () => <div className="tela-carregando" role="status" aria-label="Carregando" />
 const BARRA = ['/', '/vendas', '/clientes']
 
 function Shell() {
@@ -45,7 +55,7 @@ function Shell() {
   if (!acesso.pysk) return (
     <div className="app so-cartoes">
       <header className="topo-simples"><Mono size={28} /><b>PYSK · Cartões</b><span style={{ marginLeft: 'auto' }}>{sair}</span></header>
-      <main><Routes><Route path="/financas/:aba" element={<Financas />} /><Route path="*" element={<Navigate to="/financas/cartoes" replace />} /></Routes></main>
+      <main><Suspense fallback={<Carregando />}><Routes><Route path="/financas/:aba" element={<Financas />} /><Route path="*" element={<Navigate to="/financas/cartoes" replace />} /></Routes></Suspense></main>
     </div>
   )
   const MEU = NAV.filter((x) => pode(acesso, x[3]) || (x[3] === 'f' && acesso.cartoes))
@@ -64,6 +74,7 @@ function Shell() {
         </div>
       </aside>
       <main>
+        <Suspense fallback={<Carregando />}>
         <Routes>
           <Route path="/" element={<Hoje />} />
           <Route path="/painel" element={<Dashboard />} />
@@ -81,6 +92,7 @@ function Shell() {
           <Route path="/relatorios" element={<Relatorios />} />
           <Route path="/config" element={<Configuracoes />} />
         </Routes>
+        </Suspense>
       </main>
       <nav className="bottom-nav" aria-label="Menu principal">
         {bnav('/', 'Início', 'inicio')}

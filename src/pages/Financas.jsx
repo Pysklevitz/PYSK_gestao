@@ -1,7 +1,6 @@
 // Finance Control 2.0 — casca: abas, tema claro/escuro, lançamento rápido e exportação
 import React, { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import * as XLSX from 'xlsx'
 import { useStore, useTema, TemaBotao } from '../components/ui.jsx'
 import { tabelasPlanilha } from '../lib/financas.js'
 import Dashboard from './fin/Dashboard.jsx'
@@ -26,7 +25,8 @@ export default function Financas() {
   const pedida = ALIAS[abaUrl] || abaUrl
   const aba = abas.find(([k]) => k === pedida)?.[0] || abas[0][0]
   if (!F) return null
-  const exportar = () => {
+  const exportar = async () => {
+    const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
     for (const [nome, linhas] of Object.entries(tabelasPlanilha(F))) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas.length ? linhas : [{ vazio: '' }]), nome.slice(0, 31))
     XLSX.writeFile(wb, `Finance_Control_${new Date().toISOString().slice(0, 10)}.xlsx`)

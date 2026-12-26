@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import * as XLSX from 'xlsx'
 import { useStore, Modal, Field, Input, Select, Table, Badge } from '../../components/ui.jsx'
 import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as excluirDb } from '../../lib/db.js'
 import { brl, dt, int } from '../../lib/format.js'
@@ -29,7 +28,7 @@ export default function Lancamentos({ onNovo }) {
     try {
       let lidos
       if (/\.ofx$/i.test(file.name)) lidos = lerOFX(await file.text())
-      else if (/\.xlsx?$/i.test(file.name)) { const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true }); lidos = lerFaturaItau(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true })) }
+      else if (/\.xlsx?$/i.test(file.name)) { const XLSX = await import('xlsx'); const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true }); lidos = lerFaturaItau(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true })) }
       else if (/\.csv$/i.test(file.name)) {
         const linhas = (await file.text()).split(/\r?\n/).filter(Boolean); const h = linhas.shift().toLowerCase().split(/[;,]/)
         const iD = h.findIndex((x) => /data|date/.test(x)), iV = h.findIndex((x) => /valor|amount/.test(x)), iT = h.findIndex((x) => /descri|title|hist/.test(x))
