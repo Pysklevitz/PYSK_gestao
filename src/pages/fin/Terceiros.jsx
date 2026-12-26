@@ -4,6 +4,7 @@ import { inserir, salvarPorChave, atualizar } from '../../lib/db.js'
 import { brl, dt } from '../../lib/format.js'
 import { EU, CONTAS, nomeMes, nomeMesLongo, terceiros, hojeISO, somaMes } from '../../lib/financas.js'
 import { reais, St, novoIdLanc } from './comum.jsx'
+import CobrancaMes from './CobrancaMes.jsx'
 
 export default function Terceiros() {
   const { F, db, run, notify } = useStore()
@@ -13,6 +14,7 @@ export default function Terceiros() {
   const [pag, setPag] = useState(null)
   const [corte, setCorte] = useState(null)
   const [verHist, setVerHist] = useState(false)
+  const [cob, setCob] = useState(null)   // cobrança do mês (imagem para o WhatsApp)
   const corteAtual = F.config.terceiros_corte
   const emAberto = T.reduce((a, p) => a + p.emAberto, 0)
   const recMes = F.L.filter((l) => (l.tipo === 'Recebimento de terceiro' || l.categoria === 'Reembolso de pessoas') && l.data.slice(0, 7) === hoje.slice(0, 7) && l.competencia >= corteAtual).reduce((a, l) => a + l.valor, 0)
@@ -57,7 +59,7 @@ export default function Terceiros() {
             {x.previsto > 0 && <small className="muted">Previsto em parcelas: <b>{brl(x.previsto)}</b> até {nomeMes(x.previstoItens[x.previstoItens.length - 1].comp)} (entra como “a receber” quando a fatura for importada)</small>}
             {x.credito > 0 && <small className="pos">Crédito de {brl(x.credito)} (pagou a mais)</small>}
             {x.diasAberto > 30 && <small className="bad">Em aberto há {x.diasAberto} dias</small>}
-            <div className="fc-pessoa-b"><button className="primary small" onClick={() => setPag({ pessoa: x.pessoa, valor: x.emAberto ? x.emAberto.toFixed(2) : '', data: hoje, conta: 'Itaú – conta', obs: '' })}>Registrar recebimento</button><button className="ghost small" onClick={() => setSel(x.pessoa)}>Extrato</button>{x.emAberto > 0 && <button className="ghost small" onClick={() => cobranca(x)}>Copiar cobrança</button>}</div>
+            <div className="fc-pessoa-b"><button className="primary small" onClick={() => setPag({ pessoa: x.pessoa, valor: x.emAberto ? x.emAberto.toFixed(2) : '', data: hoje, conta: 'Itaú – conta', obs: '' })}>Registrar recebimento</button><button className="ghost small" onClick={() => setSel(x.pessoa)}>Extrato</button><button className="ghost small" onClick={() => setCob(x.pessoa)}>Cobrança do mês</button>{x.emAberto > 0 && <button className="ghost small" onClick={() => cobranca(x)}>Copiar cobrança</button>}</div>
           </section>
         ))}
       </div>
@@ -86,6 +88,8 @@ export default function Terceiros() {
           { h: 'Data', r: (r) => dt(r.data) }, { h: 'Descrição', r: (r) => r.descricao }, { h: 'Conta', r: (r) => r.conta }, { h: '', r: (r) => r.hist ? <St s="Conciliado" /> : null }, { h: 'Valor', r: (r) => <b className="pos">{brl(r.valor)}</b>, n: 1 },
         ]} />
       </Modal>}
+
+      {cob && T.find((y) => y.pessoa === cob) && <CobrancaMes x={T.find((y) => y.pessoa === cob)} onFechar={() => setCob(null)} />}
 
       {pag && <Modal title="Registrar recebimento" onClose={() => setPag(null)}>
         <div className="form">

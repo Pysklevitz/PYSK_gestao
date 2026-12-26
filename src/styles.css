@@ -796,3 +796,9 @@ body.tema-escuro .busca-grupo, body.tema-escuro .busca-op .t small, body.tema-es
 /* Caixinhas de marcar dentro das janelas: alinhadas à esquerda, junto do texto */
 .chk { justify-content: flex-start; text-align: left; }
 .chk input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--gold); }
+
+/* Cobrança do mês (imagem para o WhatsApp) */
+.cob-previa { display: flex; justify-content: center; background: #0d0d0c; border-radius: 12px; padding: 14px; margin-top: 6px; }
+.cob-canvas { width: 100%; max-width: 380px; height: auto; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.cob-msg { font-size: 13px; margin: 14px 0 0; line-height: 1.5; }
+.cob-acoes { flex-wrap: wrap; }
