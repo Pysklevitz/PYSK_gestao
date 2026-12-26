@@ -669,5 +669,50 @@ body.tema-escuro .hj-barras i.hoje { background: #f3dca8; }
 .fc-explica-acao { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; } .fc-explica-acao span { flex: 1; min-width: 260px; }
 .fc-pares > div { min-width: 0; } .fc-pares b { white-space: nowrap; }
 
-/* P0: espaço reservado enquanto uma tela é baixada pela primeira vez */
-.tela-carregando { min-height: 60vh; }
+
+/* ===== P1 · movimento, carregamento e confirmações ===== */
+/* Duração e curva padrão do app */
+:root { --t-rapida: 140ms; --t-media: 220ms; --curva: cubic-bezier(.2, .7, .2, 1); }
+
+/* Troca de tela: entra suave */
+.tela-anim { animation: tela-entra var(--t-media) var(--curva) both; }
+@keyframes tela-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Janelas (modais) e avisos */
+.modal-bg { animation: fundo-entra var(--t-rapida) ease-out both; }
+.modal { animation: janela-entra var(--t-media) var(--curva) both; }
+@keyframes fundo-entra { from { opacity: 0; } to { opacity: 1; } }
+@keyframes janela-entra { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.toast { animation: aviso-entra var(--t-media) var(--curva) both; }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Confirmações dentro do app */
+.dlg-bg { z-index: 60; align-items: center; }
+.modal.dlg { max-width: 440px; padding: 22px 24px 18px; }
+.dlg h3 { font-family: var(--serif); font-size: 24px; font-weight: 600; margin: 0 0 8px; }
+.dlg-msg { margin: 0; color: var(--ink2); line-height: 1.5; white-space: pre-line; }
+.dlg.perigo h3 { color: var(--bad); }
+.dlg-campo { width: 100%; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; color: var(--ink); }
+.dlg-campo:focus { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
+textarea.dlg-campo { resize: vertical; font-size: 13px; line-height: 1.45; }
+.dlg .modal-foot { margin-top: 20px; }
+body.tema-escuro .dlg-msg { color: #cfc6b4; }
+body.tema-escuro .dlg-campo { background: #0f0f0e; border-color: #2a2824; color: #f3ecdd; }
+@media (max-width: 760px) { .dlg-bg { align-items: flex-end; padding: 0; } .modal.dlg { max-width: none; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); } }
+
+/* Esqueleto enquanto uma tela é baixada pela primeira vez */
+.tela-carregando { padding: 34px 40px; max-width: 1400px; min-height: 60vh; }
+.esq { background: linear-gradient(90deg, var(--line) 25%, #f1e9d8 50%, var(--line) 75%); background-size: 200% 100%; animation: esq-brilho 1.2s linear infinite; border-radius: 10px; opacity: .7; }
+.esq-titulo { height: 34px; width: 260px; margin-bottom: 26px; }
+.esq-linha { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 22px; }
+.esq-kpi { height: 86px; }
+.esq-bloco { height: 260px; }
+body.tema-escuro .esq { background: linear-gradient(90deg, #1d1c19 25%, #262420 50%, #1d1c19 75%); background-size: 200% 100%; }
+@keyframes esq-brilho { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (max-width: 760px) { .tela-carregando { padding: 20px 16px; } }
+
+/* Quem pediu menos movimento no sistema: sem animações */
+@media (prefers-reduced-motion: reduce) {
+  .tela-anim, .modal-bg, .modal, .toast { animation: none; }
+  .esq { animation: none; }
+}

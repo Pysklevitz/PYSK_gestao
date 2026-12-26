@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useStore, Modal, Field, Input, Select, Table } from '../../components/ui.jsx'
+import { useStore, Modal, Field, Input, Select, Table, avisar } from '../../components/ui.jsx'
 import { salvarPorChave } from '../../lib/db.js'
 import { brl, dt, pct } from '../../lib/format.js'
 import { EU, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, datasFatura, hojeISO, gasto, natureza, ehCartao, CATEGORIAS, parcelasFuturas } from '../../lib/financas.js'
@@ -140,7 +140,7 @@ function ConfigCartoes({ onClose }) {
   const set = (i, k, v) => setLista(lista.map((c, j) => (j === i ? { ...c, [k]: v } : c)))
   const novo = () => setLista([...lista, { id: proximoId(lista, 'id', 'CT-', 2), nome: '', conta: '', dia_fechamento: 1, dia_vencimento: 10, compra_no_fechamento: 'proxima', limite: 0, cor: 'creme', ativo: true, ordem: lista.length + 1, novo: true }])
   const salvar = async () => {
-    for (const c of lista) if (!c.nome || !c.conta || !(c.dia_fechamento >= 1 && c.dia_fechamento <= 31) || !(c.dia_vencimento >= 1 && c.dia_vencimento <= 31)) { alert('Preencha nome, conta e dias (1 a 31) de todos os cartões.'); return }
+    for (const c of lista) if (!c.nome || !c.conta || !(c.dia_fechamento >= 1 && c.dia_fechamento <= 31) || !(c.dia_vencimento >= 1 && c.dia_vencimento <= 31)) { await avisar('Preencha nome, conta e dias (1 a 31) de todos os cartões.'); return }
     const ok = await run(async () => { for (const { novo: _n, ...c } of lista) await salvarPorChave('fin_cartoes', { ...c, dia_fechamento: Number(c.dia_fechamento), dia_vencimento: Number(c.dia_vencimento), limite: Number(c.limite) || null }) }, 'Cartões salvos. As próximas compras já usam as regras novas.')
     if (ok) onClose()
   }

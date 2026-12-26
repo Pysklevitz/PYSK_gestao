@@ -39,7 +39,11 @@ const NAV = [
 ].map(([to, l, i, q = 'p']) => [to, l, i, q])
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
 // enquanto uma tela é baixada (fração de segundo; só na primeira vez)
-const Carregando = () => <div className="tela-carregando" role="status" aria-label="Carregando" />
+const Carregando = () => (
+  <div className="tela-carregando" role="status" aria-label="Carregando">
+    <div className="esq esq-titulo" /><div className="esq-linha"><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /></div><div className="esq esq-bloco" />
+  </div>
+)
 const BARRA = ['/', '/vendas', '/clientes']
 
 function Shell() {
@@ -75,6 +79,7 @@ function Shell() {
       </aside>
       <main>
         <Suspense fallback={<Carregando />}>
+        <div className="tela-anim" key={loc.pathname.split('/')[1] || 'inicio'}>
         <Routes>
           <Route path="/" element={<Hoje />} />
           <Route path="/painel" element={<Dashboard />} />
@@ -92,6 +97,7 @@ function Shell() {
           <Route path="/relatorios" element={<Relatorios />} />
           <Route path="/config" element={<Configuracoes />} />
         </Routes>
+        </div>
         </Suspense>
       </main>
       <nav className="bottom-nav" aria-label="Menu principal">

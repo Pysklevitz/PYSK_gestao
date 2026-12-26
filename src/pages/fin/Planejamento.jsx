@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useStore, Page, Card, Table, Modal, Field, Input, Select, Badge } from '../../components/ui.jsx'
+import { useStore, Page, Card, Table, Modal, Field, Input, Select, Badge, confirmar } from '../../components/ui.jsx'
 import { inserir, atualizar, proximoId } from '../../lib/db.js'
 import { brl, pct, dt } from '../../lib/format.js'
 import { valorRecorrente, EU, CONTAS, CATEGORIAS, nomeMes, nomeMesLongo, projecao, progressoMetas, faturasCartao, gerarParcelas, hojeISO, cartaoDaConta } from '../../lib/financas.js'
@@ -93,7 +93,7 @@ export function Metas() {
           <Table keyField="id" rows={[...F.patrimonio].sort((a, b) => b.data.localeCompare(a.data))} cols={[
             { h: 'Data', r: (p) => dt(p.data) }, { h: 'Item', r: (p) => <><b>{p.nome}</b>{p.obs && <div className="muted">{p.obs}</div>}</> }, { h: 'Tipo', r: (p) => p.tipo },
             { h: 'Saldo', r: (p) => <b className={p.tipo === 'Dívida' ? 'neg' : ''}>{brl(p.valor)}</b>, n: 1 },
-            { h: '', r: (p) => <button className="ghost small" onClick={() => window.confirm('Apagar este registro?') && del('fin_patrimonio', p.id, 'Registro apagado.')}>Apagar</button> },
+            { h: '', r: (p) => <button className="ghost small" onClick={async () => (await confirmar('Apagar este registro de patrimônio?', { perigo: true, ok: 'Apagar' })) && del('fin_patrimonio', p.id, 'Registro apagado.')}>Apagar</button> },
           ]} />
           <p className="note">Atualize o saldo da caixinha e do financiamento uma vez por mês. Aportes lançados como “Investimento” somam no investido até a próxima atualização.</p>
         </Card>
@@ -109,7 +109,7 @@ export function Metas() {
           <Field label="Observação" span={2}><Input value={ed.obs} onChange={(v) => setEd({ ...ed, obs: v })} /></Field>
         </div>
         <div className="modal-foot">
-          {!ed.novo && <button className="danger" onClick={() => window.confirm('Excluir esta meta?') && del('fin_metas', ed.id, 'Meta excluída.').then((ok) => ok && setEd(null))}>Excluir</button>}
+          {!ed.novo && <button className="danger" onClick={async () => (await confirmar('Excluir esta meta?', { perigo: true, ok: 'Excluir' })) && del('fin_metas', ed.id, 'Meta excluída.').then((ok) => ok && setEd(null))}>Excluir</button>}
           <button className="ghost" onClick={() => setEd(null)}>Cancelar</button>
           <button className="primary" disabled={!ed.nome || !(Number(ed.valor) > 0)} onClick={async () => {
             const r = { nome: ed.nome, tipo: ed.tipo, valor: Number(ed.valor), inicio: ed.inicio || null, prazo: ed.prazo || null, prioridade: Number(ed.prioridade) || 1, obs: ed.obs || null, ativa: true }

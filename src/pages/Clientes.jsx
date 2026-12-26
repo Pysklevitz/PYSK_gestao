@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Page, Card, Table, Modal, Field, Input, Badge, Tabs, useStore } from '../components/ui.jsx'
+import { Page, Card, Table, Modal, Field, Input, Badge, Tabs, useStore, confirmar } from '../components/ui.jsx'
 import { recompra } from '../lib/calc.js'
 import { proximoId } from '../lib/db.js'
 import { today } from '../lib/calc.js'
@@ -159,7 +159,7 @@ function FrascosCliente({ M, cliente }) {
           ? <><Badge>Acabou {dt(u.fim_real)}</Badge><div className="muted">durou {int(u.diasReais)} de {int(u.diasPrevistos)} dias ({pctDur(u.diasPrevistos / Math.max(1, u.diasReais))})</div></>
           : <Badge tone={TOM[u.status]}>{u.status}</Badge> },
         { h: '', r: (u) => u.fim_real
-          ? <button className="ghost small" title="Desfazer" onClick={() => window.confirm(`Desfazer o registro de que ${u.nome} acabou?`) && del('fim_perfume', u.registro.id, 'Registro desfeito.')}>Desfazer</button>
+          ? <button className="ghost small" title="Desfazer" onClick={async () => (await confirmar(`Desfazer o registro de que ${u.nome} acabou?`, { ok: 'Desfazer' })) && del('fim_perfume', u.registro.id, 'Registro desfeito.')}>Desfazer</button>
           : <button className="secondary small" onClick={() => setMarcar({ u, data: today(), obs: '' })}>Acabou</button> },
       ]),
     ]} />

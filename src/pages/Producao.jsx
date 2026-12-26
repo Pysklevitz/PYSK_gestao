@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Page, Card, Table, Modal, Field, Input, Select, Badge, useStore, LISTAS } from '../components/ui.jsx'
+import { Page, Card, Table, Modal, Field, Input, Select, Badge, useStore, LISTAS, confirmar } from '../components/ui.jsx'
 import { consumoTeorico, today } from '../lib/calc.js'
 import { inserir, atualizar, excluir } from '../lib/db.js'
 import { brl, num, int, dt, pct } from '../lib/format.js'
@@ -65,7 +65,7 @@ export default function Producao() {
       </Modal>}
       {sel && <EditOP o={sel} M={M} onClose={() => setSel(null)} onSave={async (p) => { if (await upd('ordens_producao', sel.id, p)) setSel(null) }}
         onEnvase={async (q) => {
-          if (!window.confirm(`Confirmar envase de ${q} frasco(s) de ${sel.produto} (${sel.id})?`)) return
+          if (!(await confirmar(`Confirmar envase de ${q} frasco(s) de ${sel.produto} (${sel.id})?`, { titulo: 'Confirmar envase', ok: 'Envasar' }))) return
           const cod = 'FRS-' + sel.vol
           const e = M.est.find((x) => x.codigo === cod)
           if (!e) return notify(`Insumo ${cod} não cadastrado.`, 'erro')
@@ -80,7 +80,7 @@ export default function Producao() {
           const ult = [...sel.linhas].filter((m) => m.codigo.startsWith('FRS-')).sort((a, b) => b.seq - a.seq)[0]
           if (!ult) return notify('Esta produção não tem envase registrado.', 'erro')
           const q = Number(ult.quantidade)
-          if (!window.confirm(`Desfazer o último envase de ${sel.id}: devolver ${q} frasco(s) vazio(s) ao estoque e tirar ${q} perfume(s) prontos?`)) return
+          if (!(await confirmar(`Desfazer o último envase de ${sel.id}: devolver ${q} frasco(s) vazio(s) ao estoque e tirar ${q} perfume(s) prontos?`, { titulo: 'Desfazer envase', ok: 'Desfazer', perigo: true }))) return
           const pa = M.pa.find((x) => x.sku === sel.sku)
           if (pa && pa.disponivel < q) return notify(`Não dá para desfazer: só ${pa.disponivel} frasco(s) de ${sel.produto} disponíveis (o resto já foi vendido ou baixado).`, 'erro')
           const nova = Math.max(0, Number(sel.qtd_aprovada || 0) - q)

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Page, Card, Table, Modal, Field, Input, Select, Badge, useStore } from '../components/ui.jsx'
+import { Page, Card, Table, Modal, Field, Input, Select, Badge, useStore, confirmar } from '../components/ui.jsx'
 import { supabase, MODO } from '../lib/db.js'
 
 const PAPEL = { admin: 'Administrador', operador: 'Operador (edita)', leitura: 'Só leitura', sem_acesso: 'Sem acesso' }
@@ -45,7 +45,7 @@ export default function Usuarios() {
     notify('Usuário atualizado.'); setEd(null); carregar()
   }
   const remover = async () => {
-    if (!window.confirm(ed.convite ? `Cancelar o convite de ${ed.email}?` : `Tirar todo o acesso de ${ed.nome}? A conta continua existindo, mas não vê mais nada.`)) return
+    if (!(await confirmar(ed.convite ? `Cancelar o convite de ${ed.email}?` : `Tirar todo o acesso de ${ed.nome}? A conta continua existindo, mas não vê mais nada.`, { perigo: true, ok: ed.convite ? 'Cancelar convite' : 'Tirar acesso', cancelar: 'Voltar' }))) return
     const r = ed.convite ? await supabase.from('convites').delete().eq('email', ed.email) : await supabase.from('perfis').update({ papel: 'sem_acesso', financas: 'nenhum', ativo: false }).eq('id', ed.id)
     if (r.error) return notify(r.error.message, 'erro')
     notify('Feito.'); setEd(null); carregar()

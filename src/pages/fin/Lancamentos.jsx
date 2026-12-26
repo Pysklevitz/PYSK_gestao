@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useStore, Modal, Field, Input, Select, Table, Badge } from '../../components/ui.jsx'
+import { useStore, Modal, Field, Input, Select, Table, Badge, confirmar, perguntar, avisar } from '../../components/ui.jsx'
 import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as excluirDb } from '../../lib/db.js'
 import { brl, dt, int } from '../../lib/format.js'
 import {
@@ -179,7 +179,7 @@ export function NovoLanc({ onClose }) {
             <Field label="Subcategoria"><Select value={x.subcategoria} onChange={(v) => set('subcategoria', v)} options={[...new Set([...subs, x.subcategoria].filter(Boolean))]} /></Field>
           </>}
           <Field label={x.tipo === 'Recebimento de terceiro' ? 'Quem te pagou' : 'De quem é o gasto'} hint={terceiro ? 'Não entra como despesa sua: vira valor a receber em Terceiros.' : x.tipo === 'Recebimento de terceiro' ? 'Não entra como receita: abate o que a pessoa deve.' : 'Pessoal: conta como despesa sua.'}>
-            <Select value={x.pessoa} onChange={(v) => { if (v === '__nova') { const nome = window.prompt('Nome da pessoa'); if (nome) { setNovaP(nome); set('pessoa', nome) } } else set('pessoa', v) }}
+            <Select value={x.pessoa} onChange={async (v) => { if (v === '__nova') { const nome = await perguntar('Nome da pessoa', { titulo: 'Outra pessoa', dica: 'Ex.: Maria' }); if (nome) { setNovaP(nome); set('pessoa', nome) } } else set('pessoa', v) }}
               options={[...pessoas.map((p) => ({ v: p, l: p === EU ? 'Pessoal (meu)' : `Terceiro · ${p}` })), { v: '__nova', l: '+ Outra pessoa…' }]} />
           </Field>
           {ehCart && x.tipo === 'Despesa' && <Field label="Parcelas"><Select value={String(x.parcelas)} onChange={(v) => set('parcelas', Number(v))} options={Array.from({ length: 24 }, (_, i) => ({ v: String(i + 1), l: i ? `${i + 1}x` : 'À vista' }))} /></Field>}
@@ -225,7 +225,7 @@ export function EditLanc({ l, onClose }) {
   const subs = CATEGORIAS[x.categoria] || []
   const mudouComp = x.competencia !== l.competencia
   const salvar = async () => {
-    if (mudouComp && !(x.justificativa || '').trim()) { alert('Mudou a competência: escreva uma justificativa.'); return }
+    if (mudouComp && !(x.justificativa || '').trim()) { await avisar('Mudou a competência: escreva uma justificativa.'); return }
     const patch = { data: x.data, competencia: x.competencia, conta: x.conta, tipo: x.tipo, categoria: x.categoria, subcategoria: x.subcategoria, descricao: x.descricao, valor: Number(x.valor), pessoa: x.pessoa || EU, parcela: x.parcela || null, obs: x.obs || null, revisar: false }
     if (F.tem2) { if (mudouComp) { patch.competencia_manual = true; patch.justificativa = x.justificativa } if (x.status_terceiro !== l.status_terceiro) patch.status_terceiro = x.status_terceiro || null }
     const ok = await run(async () => {
@@ -241,7 +241,7 @@ export function EditLanc({ l, onClose }) {
   }
   const excluir = async (grupo) => {
     const ids = grupo ? [l.id, ...doGrupo.map((y) => y.id)] : [l.id]
-    if (!window.confirm(grupo ? `Mover as ${ids.length} parcelas desta compra para a lixeira?` : 'Mover este lançamento para a lixeira? Dá para restaurar depois.')) return
+    if (!(await confirmar(grupo ? `Mover as ${ids.length} parcelas desta compra para a lixeira?` : 'Mover este lançamento para a lixeira? Dá para restaurar depois.', { perigo: true, ok: 'Mover para a lixeira' }))) return
     const ok = await run(async () => {
       if (F.tem2) await atualizarVarios('fin_lancamentos', ids, { excluido_em: new Date().toISOString() })
       else for (const id of ids) await excluirDb('fin_lancamentos', id)
@@ -262,7 +262,7 @@ export function EditLanc({ l, onClose }) {
         <Field label="Conta / cartão"><Select value={x.conta} onChange={(v) => setX({ ...x, conta: v })} options={[...new Set([...CONTAS, ...F.cartoes.map((c) => c.conta), x.conta])]} /></Field>
         <Field label="Categoria"><Select value={x.categoria} onChange={(v) => setX({ ...x, categoria: v, subcategoria: (CATEGORIAS[v] || [''])[0] })} options={[...new Set([...Object.keys(CATEGORIAS), x.categoria].filter(Boolean))]} /></Field>
         <Field label="Subcategoria"><Select value={x.subcategoria} onChange={(v) => setX({ ...x, subcategoria: v })} options={[...new Set([...subs, x.subcategoria].filter(Boolean))]} /></Field>
-        <Field label="De quem" hint={ehCartao(x) ? 'Quem fez a compra no seu cartão.' : 'Para Pix recebido de alguém que te deve.'}><Select value={x.pessoa || EU} onChange={(v) => { if (v === '__nova') { const nome = window.prompt('Nome da pessoa'); if (nome) { setNovaP(nome); setX({ ...x, pessoa: nome }) } } else setX({ ...x, pessoa: v }) }} options={[...pessoas.map((p) => ({ v: p, l: p === EU ? 'Pessoal (meu)' : p })), { v: '__nova', l: '+ Outra pessoa…' }]} /></Field>
+        <Field label="De quem" hint={ehCartao(x) ? 'Quem fez a compra no seu cartão.' : 'Para Pix recebido de alguém que te deve.'}><Select value={x.pessoa || EU} onChange={async (v) => { if (v === '__nova') { const nome = await perguntar('Nome da pessoa', { titulo: 'Outra pessoa', dica: 'Ex.: Maria' }); if (nome) { setNovaP(nome); setX((y) => ({ ...y, pessoa: nome })) } } else setX({ ...x, pessoa: v }) }} options={[...pessoas.map((p) => ({ v: p, l: p === EU ? 'Pessoal (meu)' : p })), { v: '__nova', l: '+ Outra pessoa…' }]} /></Field>
         <Field label="Competência (mês da fatura)"><Input type="month" value={x.competencia} onChange={(v) => setX({ ...x, competencia: v })} /></Field>
         {mudouComp && <Field label="Justificativa da mudança" span={2}><Input value={x.justificativa} onChange={(v) => setX({ ...x, justificativa: v })} /></Field>}
         <Field label="Parcela" hint="ex.: 2/6"><Input value={x.parcela} onChange={(v) => setX({ ...x, parcela: v })} /></Field>

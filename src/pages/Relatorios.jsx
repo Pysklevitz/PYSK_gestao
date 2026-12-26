@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Page, Card, Field, Input, useStore } from '../components/ui.jsx'
+import { Page, Card, Field, Input, useStore, confirmar } from '../components/ui.jsx'
 import { kpis, fluxoMensal, today } from '../lib/calc.js'
 import { MODO, importarLocal, resetLocal, TABELAS } from '../lib/db.js'
 import { brl, pct, num, dt } from '../lib/format.js'
@@ -74,7 +74,7 @@ export default function Relatorios() {
           <p>{MODO === 'supabase' ? 'O Supabase faz backup diário automático (plano pago) — este arquivo é uma cópia extra que você guarda.' : 'Modo local: os dados ficam só neste navegador. Faça backup com frequência.'}</p>
           <div className="actions"><button className="primary" onClick={backup}>Baixar backup (JSON)</button>
             {MODO === 'local' && <label className="secondary" style={{ padding: '9px 16px', border: '1px solid #b8962e', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}>Restaurar<input type="file" accept=".json" hidden onChange={restaurar} /></label>}
-            {MODO === 'local' && <button className="danger" onClick={() => { if (confirm('Voltar aos dados iniciais (NFs + V4)? Os lançamentos locais serão apagados.')) { resetLocal(); location.reload() } }}>Restaurar dados iniciais</button>}
+            {MODO === 'local' && <button className="danger" onClick={async () => { if (await confirmar('Voltar aos dados iniciais (NFs + V4)? Os lançamentos locais serão apagados.', { perigo: true, ok: 'Restaurar' })) { resetLocal(); location.reload() } }}>Restaurar dados iniciais</button>}
           </div>
         </Card>
       </div>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Page, Card, Table, Modal, Field, Input, Select, useStore } from '../components/ui.jsx'
+import { Page, Card, Table, Modal, Field, Input, Select, useStore, confirmar } from '../components/ui.jsx'
 import { Ic } from '../components/icons.jsx'
 import { caixa, CAIXA_TIPOS, today } from '../lib/calc.js'
 import { proximoId } from '../lib/db.js'
@@ -77,7 +77,7 @@ export default function Caixa() {
           { h: 'Movimento', r: (l) => <><b>{l.tipo}</b>{l.desc && <div className="muted">{l.desc}</div>}</> },
           { h: 'Valor', r: (l) => <b className={l.valor < 0 ? 'neg' : 'pos'}>{l.valor < 0 ? '− ' : '+ '}{brl(Math.abs(l.valor))}</b>, n: 1 },
           { h: 'Saldo', r: (l) => brl(l.saldo), n: 1 },
-          { h: '', r: (l) => l.manual && <button className="ghost small" title="Apagar lançamento" onClick={() => window.confirm(`Apagar o lançamento "${l.tipo}" de ${brl(Math.abs(l.valor))}?`) && del('caixa_movimentos', l.id, 'Lançamento apagado.')}>Apagar</button> },
+          { h: '', r: (l) => l.manual && <button className="ghost small" title="Apagar lançamento" onClick={async () => (await confirmar(`Apagar o lançamento "${l.tipo}" de ${brl(Math.abs(l.valor))}?`, { perigo: true, ok: 'Apagar' })) && del('caixa_movimentos', l.id, 'Lançamento apagado.')}>Apagar</button> },
         ]} />
         <p className="note">Entram sozinhos: vendas marcadas como <b>Recebido</b> (valor já sem a taxa da maquininha; parceladas, uma parcela por mês), contas marcadas como <b>pagas</b> em Compras e financeiro e o frete pago por você nas vendas. A reserva mínima muda em Configurações (caixa_reserva).</p>
       </Card>

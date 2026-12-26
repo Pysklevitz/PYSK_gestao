@@ -43,9 +43,76 @@ export function StoreProvider({ children }) {
     del: (t, k, ok = 'Registro excluído.') => acao(() => excluir(t, k), ok),
     run: acao,
   }
-  return <Ctx.Provider value={api}>{children}{toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}</Ctx.Provider>
+  return <Ctx.Provider value={api}>{children}{toast && <div className={'toast ' + toast.tipo} role={toast.tipo === 'erro' ? 'alert' : 'status'}>{toast.msg}</div>}<Dialogos /></Ctx.Provider>
 }
 export const useStore = () => useContext(Ctx)
+
+// ---------- Confirmações dentro do app (no lugar das janelinhas do navegador) ----------
+// Uso: if (!(await confirmar('Apagar?', { perigo: true, ok: 'Apagar' }))) return
+//      const nome = await perguntar('Nome da pessoa')   → texto, ou null se cancelar
+let abrirDialogo = null
+const filaDialogos = []
+function pedirDialogo(d) {
+  return new Promise((res) => {
+    const item = { ...d, res }
+    if (abrirDialogo) abrirDialogo(item)
+    else if (d.tipo === 'perguntar') res(window.prompt(d.msg, d.padrao || ''))   // reserva, se a tela ainda não montou
+    else if (d.tipo === 'avisar') { window.alert(d.msg); res(true) }
+    else res(window.confirm(d.msg))
+  })
+}
+export const confirmar = (msg, o = {}) => pedirDialogo({ tipo: 'confirmar', msg, ...o })
+export const perguntar = (msg, o = {}) => pedirDialogo({ tipo: 'perguntar', msg, ...o })
+export const avisar = (msg, o = {}) => pedirDialogo({ tipo: 'avisar', msg, ...o })
+
+function Dialogos() {
+  const [d, setD] = useState(null)
+  const [txt, setTxt] = useState('')
+  const volta = useRef(null)
+  const caixa = useRef(null)
+  useEffect(() => {
+    abrirDialogo = (item) => setD((atual) => { if (atual) { filaDialogos.push(item); return atual } volta.current = document.activeElement; setTxt(item.padrao || ''); return item })
+    return () => { abrirDialogo = null }
+  }, [])
+  useEffect(() => {
+    if (!d) return
+    const t = setTimeout(() => { const el = caixa.current?.querySelector('textarea, input, .dlg-ok'); el?.focus(); if (el?.select && d.tipo === 'perguntar') el.select() }, 30)
+    return () => clearTimeout(t)
+  }, [d])
+  if (!d) return null
+  const fechar = (v) => {
+    d.res(v)
+    const prox = filaDialogos.shift()
+    if (prox) { setTxt(prox.padrao || ''); setD(prox) } else { setD(null); try { volta.current?.focus() } catch (e) { /* noop */ } }
+  }
+  const cancelar = () => fechar(d.tipo === 'perguntar' ? null : d.tipo === 'avisar' ? true : false)
+  const ok = () => fechar(d.tipo === 'perguntar' ? (txt.trim() ? txt.trim() : null) : true)
+  const titulo = d.titulo || (d.tipo === 'avisar' ? 'Atenção' : d.tipo === 'perguntar' ? 'Preencha' : 'Confirmar')
+  const teclas = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); cancelar() }
+    if (e.key === 'Tab') {   // mantém o foco dentro da caixa
+      const f = [...caixa.current.querySelectorAll('button, input, textarea')]; if (!f.length) return
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus() }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus() }
+    }
+  }
+  return (
+    <div className="modal-bg dlg-bg" onMouseDown={(e) => e.target === e.currentTarget && cancelar()} onKeyDown={teclas}>
+      <form ref={caixa} className={'modal dlg' + (d.perigo ? ' perigo' : '')} role={d.tipo === 'perguntar' ? 'dialog' : 'alertdialog'} aria-modal="true" aria-labelledby="dlg-t" aria-describedby="dlg-m"
+        onSubmit={(e) => { e.preventDefault(); if (d.tipo !== 'perguntar' || d.multilinha || txt.trim()) ok() }}>
+        <h3 id="dlg-t">{titulo}</h3>
+        <p id="dlg-m" className="dlg-msg">{d.msg}</p>
+        {d.tipo === 'perguntar' && (d.multilinha
+          ? <textarea className="dlg-campo" rows={6} value={txt} readOnly={d.somenteLeitura} onChange={(e) => setTxt(e.target.value)} aria-label={d.msg} />
+          : <input className="dlg-campo" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label={d.msg} placeholder={d.dica || ''} />)}
+        <div className="modal-foot">
+          {d.tipo !== 'avisar' && !d.somenteLeitura && <button type="button" className="ghost" onClick={cancelar}>{d.cancelar || 'Cancelar'}</button>}
+          <button type="submit" className={'dlg-ok ' + (d.perigo ? 'danger' : 'primary')} disabled={d.tipo === 'perguntar' && !d.multilinha && !txt.trim()}>{d.ok || (d.tipo === 'avisar' || d.somenteLeitura ? 'Entendi' : d.tipo === 'perguntar' ? 'OK' : 'Confirmar')}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
 
 // ---------- Tema claro / escuro (vale para o app inteiro) ----------
 const TEMA_KEY = 'pysk-tema'

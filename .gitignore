@@ -1,0 +1,13 @@
+# Nunca enviar ao GitHub (repositório público)
+.env
+.env.*
+node_modules/
+dist/
+_backup_*/
+supabase/financas_carga_parte*.sql
+*.zip
+*.log
+.DS_Store
+Thumbs.db
+# cópia antiga do projeto dentro da própria pasta
+PYSK_App_Gestao/

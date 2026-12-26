@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { useStore, Modal, Field, Input, Select, Table } from '../../components/ui.jsx'
+import { useStore, Modal, Field, Input, Select, Table, confirmar, perguntar } from '../../components/ui.jsx'
 import { inserir, salvarPorChave, atualizar } from '../../lib/db.js'
 import { brl, dt } from '../../lib/format.js'
 import { EU, CONTAS, nomeMes, nomeMesLongo, terceiros, hojeISO, somaMes } from '../../lib/financas.js'
@@ -30,7 +30,7 @@ export default function Terceiros() {
   const cobranca = (x) => {
     const abertos = x.itens.filter((i) => i.abertoItem > 0.009)
     const txt = `Oi, ${x.pessoa}! Segue o que ficou no meu cartão:\n` + abertos.map((i) => `• ${dt(i.data)} ${i.descricao}: ${brl(i.abertoItem)}${i.status === 'Parcialmente recebido' ? ' (restante)' : ''}`).join('\n') + `\nTotal: ${brl(x.emAberto)}. Obrigado!`
-    navigator.clipboard?.writeText(txt).then(() => notify('Mensagem de cobrança copiada. É só colar no WhatsApp.'), () => window.prompt('Copie a mensagem:', txt))
+    navigator.clipboard?.writeText(txt).then(() => notify('Mensagem de cobrança copiada. É só colar no WhatsApp.'), () => perguntar('Não consegui copiar sozinho. Selecione o texto e copie:', { titulo: 'Mensagem de cobrança', padrao: txt, multilinha: true, somenteLeitura: true }))
   }
   const mudarStatus = (item, status) => run(() => atualizar('fin_lancamentos', item.id, { status_terceiro: status }), status ? `Marcado como ${status.toLowerCase()}.` : 'Voltou para o cálculo automático.')
   return (
@@ -77,7 +77,7 @@ export default function Terceiros() {
         <Table keyField="id" rows={p.itens.slice(0, 200)} cols={[
           { h: 'Compra', r: (i) => <><b>{i.descricao}</b><div className="muted">{i.conta} · fatura {nomeMes(i.competencia)}</div></> }, { h: 'Data', r: (i) => dt(i.data) }, { h: 'Situação', r: (i) => <St s={i.status} /> },
           { h: 'Valor', r: (i) => brl(i.g), n: 1 }, { h: 'Recebido', r: (i) => i.status === 'Conciliado' ? <span className="muted">ajuste saldo inicial</span> : brl(i.recebidoItem || 0), n: 1 },
-          { h: '', r: (i) => F.tem2 ? (i.status_terceiro ? <button className="ghost small" onClick={() => mudarStatus(i, null)}>Automático</button> : i.competencia >= corteAtual ? <button className="ghost small" onClick={() => window.confirm('Cancelar esta compra de terceiro? (ex.: estornada ou acertada de outro jeito)') && mudarStatus(i, 'Cancelado')}>Cancelar</button> : null) : null },
+          { h: '', r: (i) => F.tem2 ? (i.status_terceiro ? <button className="ghost small" onClick={() => mudarStatus(i, null)}>Automático</button> : i.competencia >= corteAtual ? <button className="ghost small" onClick={async () => (await confirmar('Cancelar esta compra de terceiro? (ex.: estornada ou acertada de outro jeito)', { ok: 'Cancelar compra', cancelar: 'Voltar' })) && mudarStatus(i, 'Cancelado')}>Cancelar</button> : null) : null },
         ]} />
         {p.previsto > 0 && <><h3 className="fc-sub">Parcelas previstas (ainda não lançadas)</h3>
         <Table keyField="id" rows={p.previstoItens.map((i, k) => ({ ...i, id: i.id + '-' + k }))} cols={[{ h: 'Compra', r: (i) => <b>{i.descricao}</b> }, { h: 'Fatura', r: (i) => nomeMes(i.comp) }, { h: 'Parcela', r: (i) => i.parcelaFutura }, { h: 'Valor', r: (i) => brl(i.valor), n: 1 }]} /></>}
