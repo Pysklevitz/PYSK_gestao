@@ -58,7 +58,7 @@ export const chaveDe = (l) => `${l.conta}|${l.data}|${n(l.valor).toFixed(2)}|${n
 // ---------- modelo ----------
 export const CARTOES_PADRAO = [
   { id: 'CT-01', nome: 'Itaú', conta: 'Itaú – cartão', dia_fechamento: 13, dia_vencimento: 20, compra_no_fechamento: 'proxima', limite: 43940, cor: 'grafite', ativo: true, ordem: 1 },
-  { id: 'CT-02', nome: 'Nubank', conta: 'Nubank – cartão', dia_fechamento: 14, dia_vencimento: 21, compra_no_fechamento: 'proxima', limite: 5600, cor: 'bronze', ativo: true, ordem: 2 },
+  { id: 'CT-02', nome: 'Nubank', conta: 'Nubank – cartão', dia_fechamento: 14, dia_vencimento: 21, compra_no_fechamento: 'proxima', limite: 5600, cor: 'roxo', ativo: true, ordem: 2 },
 ]
 export const CONFIG_PADRAO = { terceiros_corte: '2027-01', salario_previsto: '11100' }
 export function finModelo(db) {

@@ -5,19 +5,35 @@ import { inserir, atualizar, atualizarVarios, historicoDe, proximoId, excluir as
 import { brl, dt, int } from '../../lib/format.js'
 import {
   EU, CATEGORIAS, TIPOS, CONTAS, nomeMes, nomeMesLongo, gasto, ehCartao, natureza, lerOFX, lerFaturaItau, prepararImportacao,
-  faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar, proximasParcelas,
+  faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar, proximasParcelas, ehFixo,
 } from '../../lib/financas.js'
+import { CatIcone } from './catIcone.jsx'
 import { reais, novoIdLanc, St } from './comum.jsx'
 import Revisao from './Revisao.jsx'
 
 const NAT = { pessoal: 'Seu', terceiro: 'Terceiro', neutro: 'Neutro' }
+const ENTRADAS = ['Receita', 'Estorno', 'Recebimento de terceiro']
+const sinal = (l) => (ENTRADAS.includes(l.tipo) ? 1 : l.tipo === 'Despesa' ? -1 : 0)   // neutros (fatura, transferência, investimento) não somam no dia
+const somaDia = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10) }
+const VAZIO = { texto: '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: false, seg: '' }
+function rotuloDia(d, hoje) {
+  if (d === hoje) return 'Hoje'
+  if (d === somaDia(hoje, -1)) return 'Ontem'
+  const t = new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== hoje.slice(0, 4) ? { year: 'numeric' } : {}) })
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 
 // ======================= Lista =======================
 export default function Lancamentos({ onNovo }) {
   const { F, db, run, notify, acesso } = useStore()
   const acessoFin = !!acesso?.fin
   const q0 = new URLSearchParams(window.location.hash.split('?')[1] || '')
-  const [f, setF] = useState({ texto: q0.get('busca') || '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: q0.get('revisar') === '1' })
+  const [f, setF] = useState({ ...VAZIO, texto: q0.get('busca') || '', revisar: q0.get('revisar') === '1' })
+  const [maisFiltros, setMaisFiltros] = useState(false)
+  const [sel, setSel] = useState(() => new Set())
+  const ultimoSel = useRef(null)
+  const [massa, setMassa] = useState({ categoria: '', subcategoria: '', pessoa: '' })
+  const hoje = hojeISO()
   const loc = useLocation()
   useEffect(() => { const q = new URLSearchParams(loc.search); const b = q.get('busca'); if (b != null) { setF((o) => ({ ...o, texto: b })); setLixo(false) } if (q.get('revisao') === '1') setRevisao(true) }, [loc.search])
   const [revisao, setRevisao] = useState(false)
@@ -34,7 +50,8 @@ export default function Lancamentos({ onNovo }) {
   const [limite, setLimite] = useState(150)
   const base = lixo ? F.lixeira : F.L
   const rows = useMemo(() => base.filter((l) => (!f.comp || l.competencia === f.comp) && (!f.conta || l.conta === f.conta) && (!f.tipo || l.tipo === f.tipo) && (!f.categoria || l.categoria === f.categoria)
-    && (!f.pessoa || (l.pessoa || EU) === f.pessoa) && (!f.natureza || natureza(l) === f.natureza) && (!f.revisar || l.revisar) && (!f.texto || (l.descricao || '').toLowerCase().includes(f.texto.toLowerCase())))
+    && (!f.pessoa || (l.pessoa || EU) === f.pessoa) && (!f.natureza || natureza(l) === f.natureza) && (!f.revisar || l.revisar) && (!f.seg || (f.seg === 'saidas' ? l.tipo === 'Despesa' : ENTRADAS.includes(l.tipo)))
+    && (!f.texto || `${l.descricao || ''} ${l.categoria || ''} ${l.subcategoria || ''}`.toLowerCase().includes(f.texto.toLowerCase())))
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.id).localeCompare(String(a.id))), [base, f])
   const lerArquivo = async (file) => {
     try {
@@ -96,20 +113,30 @@ export default function Lancamentos({ onNovo }) {
           <button className="primary" onClick={onNovo}>+ Lançamento</button>
         </div>
       </div>
-      <div className="fc-filtros">
-        <Field label="Buscar"><Input value={f.texto} onChange={(v) => setF({ ...f, texto: v })} placeholder="descrição…" /></Field>
+      <div className="lc-barra">
+        <div className="lc-seg" role="group" aria-label="Mostrar">
+          {[['', 'Tudo'], ['saidas', 'Saídas'], ['entradas', 'Entradas']].map(([k, l]) => <button key={k} className={!f.revisar && f.seg === k ? 'on' : ''} aria-pressed={!f.revisar && f.seg === k} onClick={() => setF({ ...f, seg: k, revisar: false })}>{l}</button>)}
+          <button className={f.revisar ? 'on' : ''} aria-pressed={f.revisar} onClick={() => setF({ ...f, revisar: !f.revisar, seg: '' })}>A revisar · {int(nRevisar)}</button>
+        </div>
+        <label className="lc-busca"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Buscar descrição ou categoria" aria-label="Buscar" />
+          {f.texto && <button className="lc-x" aria-label="Limpar busca" onClick={() => setF({ ...f, texto: '' })}>×</button>}</label>
+        {[...new Set([...F.cartoes.filter((c) => c.ativo !== false).map((c) => c.conta), ...F.L.map((l) => l.conta)])].filter(Boolean).slice(0, 6).map((c) => (
+          <button key={c} className={'lc-chip' + (f.conta === c ? ' on' : '')} aria-pressed={f.conta === c} onClick={() => setF({ ...f, conta: f.conta === c ? '' : c })}>{c.replace(' – ', ' ')}</button>))}
+        <button className={'lc-chip' + (maisFiltros ? ' on' : '')} aria-expanded={maisFiltros} onClick={() => setMaisFiltros(!maisFiltros)}>Mais filtros{['comp', 'tipo', 'categoria', 'pessoa', 'natureza'].filter((k) => f[k]).length ? ` · ${['comp', 'tipo', 'categoria', 'pessoa', 'natureza'].filter((k) => f[k]).length}` : ''}</button>
+      </div>
+      {maisFiltros && <div className="fc-filtros lc-mais">
         <Field label="Mês (competência)"><Select value={f.comp} onChange={(v) => setF({ ...f, comp: v || '' })} options={[{ v: '', l: 'Todos' }, ...comps.map((c) => ({ v: c, l: nomeMesLongo(c) }))]} /></Field>
-        <Field label="Conta"><Select value={f.conta} onChange={(v) => setF({ ...f, conta: v || '' })} options={[{ v: '', l: 'Todas' }, ...[...new Set(F.L.map((l) => l.conta))]]} /></Field>
+        <Field label="Conta ou cartão"><Select value={f.conta} onChange={(v) => setF({ ...f, conta: v || '' })} options={[{ v: '', l: 'Todas' }, ...[...new Set(F.L.map((l) => l.conta))]]} /></Field>
         <Field label="Tipo"><Select value={f.tipo} onChange={(v) => setF({ ...f, tipo: v || '' })} options={[{ v: '', l: 'Todos' }, ...TIPOS]} /></Field>
         <Field label="Categoria"><Select value={f.categoria} onChange={(v) => setF({ ...f, categoria: v || '' })} options={[{ v: '', l: 'Todas' }, ...Object.keys(CATEGORIAS)]} /></Field>
         <Field label="Pessoa"><Select value={f.pessoa} onChange={(v) => setF({ ...f, pessoa: v || '' })} options={[{ v: '', l: 'Todas' }, ...F.pessoasLista]} /></Field>
         <Field label="De quem"><Select value={f.natureza} onChange={(v) => setF({ ...f, natureza: v || '' })} options={[{ v: '', l: 'Tudo' }, { v: 'pessoal', l: 'Seu' }, { v: 'terceiro', l: 'Terceiros' }, { v: 'neutro', l: 'Neutros (fatura, transferência…)' }]} /></Field>
-        <label className="chk chk-filtro"><input type="checkbox" checked={f.revisar} onChange={(e) => setF({ ...f, revisar: e.target.checked })} /> Só a revisar ({int(F.L.filter((l) => l.revisar).length)})</label>
-      </div>
+      </div>}
       {(salvos.length > 0 || temFiltro) && <div className="fc-chips filtros-salvos" aria-label="Filtros salvos">
         {salvos.map((x) => <span key={x.nome} className="chip-salvo"><button className={JSON.stringify(x.f) === JSON.stringify(f) ? 'on' : ''} onClick={() => setF({ ...f, ...x.f })}>{x.nome}</button><button className="x" aria-label={`Apagar o filtro ${x.nome}`} title="Apagar filtro" onClick={() => gravarSalvos(salvos.filter((y) => y.nome !== x.nome))}>×</button></span>)}
         {temFiltro && <button className="ghost-chip" onClick={salvarFiltro}>+ Salvar este filtro</button>}
-        {temFiltro && <button className="ghost-chip" onClick={() => setF({ texto: '', comp: '', conta: '', tipo: '', categoria: '', pessoa: '', natureza: '', revisar: false })}>Limpar filtros</button>}
+        {temFiltro && <button className="ghost-chip" onClick={() => setF(VAZIO)}>Limpar filtros</button>}
       </div>}
       <div className="fc-chips fc-modos">
         {[['lista', 'Lista'], ['fatura', 'Por fatura'], ['categoria', 'Por categoria']].map(([k, l]) => <button key={k} className={modo === k ? 'on' : ''} onClick={() => setModo(k)}>{l}</button>)}
@@ -117,9 +144,14 @@ export default function Lancamentos({ onNovo }) {
         <button className={lixo ? 'on' : ''} onClick={() => setLixo(!lixo)}>Lixeira ({F.lixeira.length})</button>
       </div>
       <section className="fc-card">
-        <div className="fc-card-h"><h2>{int(rows.length)} lançamentos</h2><span className="muted">seus gastos {brl(rows.filter((l) => natureza(l) === 'pessoal').reduce((a, l) => a + gasto(l), 0))} · terceiros {brl(rows.filter((l) => natureza(l) === 'terceiro').reduce((a, l) => a + gasto(l), 0))} · entradas {brl(rows.filter((l) => l.tipo === 'Receita').reduce((a, l) => a + l.valor, 0))}</span></div>
+        <div className="fc-card-h"><h2>{int(rows.length)} lançamentos</h2>
+          {modo === 'lista' && acessoFin && !lixo && rows.length > 0 && <button className="fc-link" onClick={() => setSel(sel.size ? new Set() : new Set(rows.slice(0, limite).map((l) => l.id)))}>{sel.size ? 'desmarcar todos' : 'selecionar todos'}</button>}<span className="muted">seus gastos {brl(rows.filter((l) => natureza(l) === 'pessoal').reduce((a, l) => a + gasto(l), 0))} · terceiros {brl(rows.filter((l) => natureza(l) === 'terceiro').reduce((a, l) => a + gasto(l), 0))} · entradas {brl(rows.filter((l) => l.tipo === 'Receita').reduce((a, l) => a + l.valor, 0))}</span></div>
         {modo === 'lista' ? <>
-          <Table keyField="id" rows={rows.slice(0, limite)} onRow={(l) => setEdit(l)} cols={cols} />
+          <ListaDias rows={rows.slice(0, limite)} hoje={hoje} lixo={lixo} restaurar={restaurar} abrir={setEdit} sel={sel} podeSel={acessoFin && !lixo}
+            marcar={(l, e) => { const n = new Set(sel); const vis = rows.slice(0, limite)
+              if (e && e.shiftKey && ultimoSel.current) { const a = vis.findIndex((x) => x.id === ultimoSel.current), b = vis.findIndex((x) => x.id === l.id); if (a >= 0 && b >= 0) vis.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => n.add(x.id)) }
+              else if (n.has(l.id)) n.delete(l.id); else n.add(l.id)
+              ultimoSel.current = l.id; setSel(n) }} />
           {rows.length > limite && <div className="actions mt"><button className="secondary" onClick={() => setLimite(limite + 300)}>Mostrar mais ({int(rows.length - limite)})</button></div>}
         </> : grupos.slice(0, 40).map((g) => (
           <details key={g.k} className="fc-grupo">
@@ -129,6 +161,20 @@ export default function Lancamentos({ onNovo }) {
         ))}
         {lixo && <p className="fc-nota">Nada é apagado de verdade: lançamentos excluídos ficam aqui e podem ser restaurados. Cada alteração fica registrada no histórico.</p>}
       </section>
+      {sel.size > 0 && (() => {
+        const itens = F.L.filter((l) => sel.has(l.id)); const tot = itens.reduce((a, l) => a + sinal(l) * l.valor, 0)
+        const aplicar = async (patch, msg) => { if (await run(() => atualizarVarios('fin_lancamentos', [...sel], patch), msg)) { setSel(new Set()); setMassa({ categoria: '', subcategoria: '', pessoa: '' }) } }
+        return <div className="lc-massa" role="region" aria-label="Ações nos selecionados">
+          <b>{sel.size} selecionado{sel.size > 1 ? 's' : ''}</b><span className="muted">{tot < 0 ? '− ' : ''}{brl(Math.abs(tot))}</span>
+          <select value={massa.categoria} onChange={(e) => setMassa({ ...massa, categoria: e.target.value, subcategoria: (CATEGORIAS[e.target.value] || [''])[0] })} aria-label="Categoria"><option value="">Categoria…</option>{Object.keys(CATEGORIAS).map((c) => <option key={c}>{c}</option>)}</select>
+          {massa.categoria && <select value={massa.subcategoria} onChange={(e) => setMassa({ ...massa, subcategoria: e.target.value })} aria-label="Subcategoria">{(CATEGORIAS[massa.categoria] || []).map((c) => <option key={c}>{c}</option>)}</select>}
+          <button className="primary small" disabled={!massa.categoria} onClick={() => aplicar({ categoria: massa.categoria, subcategoria: massa.subcategoria || null, revisar: false }, `Categoria ${massa.categoria} aplicada em ${sel.size} lançamento(s).`)}>Aplicar categoria</button>
+          <select value={massa.pessoa} onChange={(e) => setMassa({ ...massa, pessoa: e.target.value })} aria-label="De quem"><option value="">De quem…</option>{[EU, ...F.pessoasLista.filter((p) => p !== EU)].map((p) => <option key={p} value={p}>{p === EU ? 'Pessoal (meu)' : `Terceiro · ${p}`}</option>)}</select>
+          <button className="secondary small" disabled={!massa.pessoa} onClick={() => aplicar({ pessoa: massa.pessoa }, `${sel.size} lançamento(s) marcados como ${massa.pessoa === EU ? 'seus' : 'de ' + massa.pessoa}.`)}>Aplicar</button>
+          {itens.some((l) => l.revisar) && <button className="secondary small" onClick={() => aplicar({ revisar: false }, 'Marcados como revisados.')}>Marcar revisado</button>}
+          <button className="ghost small" onClick={() => setSel(new Set())}>Cancelar</button>
+        </div>
+      })()}
       {edit && <EditLanc l={edit} onClose={() => setEdit(null)} />}
       {revisao && <Revisao onFechar={() => setRevisao(false)} />}
       {imp && <Modal title={`Importar ${imp.nome}`} onClose={() => setImp(null)} wide>
@@ -145,6 +191,36 @@ export default function Lancamentos({ onNovo }) {
       </Modal>}
     </div>
   )
+}
+
+// Lista agrupada por dia (data da compra), com o total de cada dia. A fatura de cada compra aparece na linha.
+function ListaDias({ rows, hoje, lixo, restaurar, abrir, sel, podeSel, marcar }) {
+  const { F } = useStore()
+  if (!rows.length) return <p className="muted lc-vazio">Nenhum lançamento com esses filtros.</p>
+  const dias = []
+  for (const l of rows) { const u = dias[dias.length - 1]; if (u && u.d === l.data) u.itens.push(l); else dias.push({ d: l.data, itens: [l] }) }
+  return <div className={'lc-lista' + (sel.size ? ' selecionando' : '')}>{dias.map((g) => {
+    const tot = g.itens.reduce((a, l) => a + sinal(l) * l.valor, 0)
+    return <div key={g.d} className="lc-dia">
+      <div className="lc-dia-h"><span>{rotuloDia(g.d, hoje)}</span><span className={tot > 0 ? 'pos' : ''}>{tot > 0 ? '+' : tot < 0 ? '−' : ''}{brl(Math.abs(tot))}</span></div>
+      {g.itens.map((l) => {
+        const nat = natureza(l), entra = ENTRADAS.includes(l.tipo), on = sel.has(l.id)
+        return <div key={l.id} className={'lc-linha' + (on ? ' on' : '')} role="button" tabIndex={0} onClick={(e) => (sel.size && podeSel ? marcar(l, e) : abrir(l))} onKeyDown={(e) => { if (e.key === 'Enter') abrir(l); if (e.key === ' ' && podeSel) { e.preventDefault(); marcar(l, e) } }}>
+          {podeSel && <span className="lc-sel" onClick={(e) => { e.stopPropagation(); marcar(l, e) }}><input type="checkbox" checked={on} readOnly tabIndex={-1} aria-label={`Selecionar ${l.descricao}`} /></span>}
+          <CatIcone cat={l.categoria} />
+          <span className="lc-meio"><b>{l.descricao || '—'}</b><small>{l.categoria}{l.subcategoria ? ` · ${l.subcategoria}` : ''} · {l.conta.replace(' – ', ' ')}{l.parcela ? ` · ${l.parcela}` : ''}{ehCartao(l) ? ` · fatura ${nomeMes(l.competencia)}` : ''}{l.competencia_manual ? ' · competência ajustada' : ''}</small></span>
+          <span className="lc-selos">
+            {nat === 'terceiro' && <span className="lc-selo gold">{l.pessoa}</span>}
+            {nat === 'neutro' && <span className="lc-selo">{l.tipo === 'Recebimento de terceiro' || l.categoria === 'Reembolso de pessoas' ? `de ${l.pessoa}` : 'neutro'}</span>}
+            {(l.recorrente_id || ehFixo(F, l)) && <span className="lc-selo">fixo</span>}
+            {l.revisar && <span className="lc-selo warn">revisar</span>}
+          </span>
+          <b className={'lc-valor' + (entra ? ' pos' : nat === 'neutro' ? ' muted' : '')}>{entra ? '+' : gasto(l) > 0 ? '−' : ''}{brl(l.valor)}</b>
+          {lixo && <button className="secondary small" onClick={(e) => { e.stopPropagation(); restaurar(l) }}>Restaurar</button>}
+        </div>
+      })}
+    </div>
+  })}</div>
 }
 
 // ======================= Novo lançamento (calcula a fatura na hora) =======================
@@ -190,9 +266,11 @@ export function NovoLanc({ onClose, inicial }) {
     <Modal title={ehDup ? 'Duplicar lançamento' : 'Novo lançamento'} onClose={onClose} wide>
       {ehDup && <p className="note" style={{ marginTop: 0 }}>Cópia do lançamento original com a data de hoje. Confira e ajuste o que precisar antes de salvar.</p>}
       <div className="fc-novo">
+        <label className={'lc-valor-hero' + (ENTRADAS.includes(x.tipo) ? ' entra' : '')}><span className="lc-vh-l">{ENTRADAS.includes(x.tipo) ? 'Quanto entrou' : 'Quanto foi'}{nParc > 1 ? ' (valor total)' : ''}</span>
+          <span className="lc-vh-v"><span>R$</span><input type="number" step="0.01" min="0" inputMode="decimal" value={x.valor} onChange={(e) => set('valor', e.target.value)} placeholder="0,00" autoFocus aria-label="Valor (R$)" /></span></label>
+        <div className="lc-tipos" role="group" aria-label="Tipo rápido">{[['Despesa', 'Saída'], ['Receita', 'Entrada'], ['Recebimento de terceiro', 'Alguém me pagou']].map(([t, l]) => <button type="button" key={t} className={x.tipo === t ? 'on' : ''} onClick={() => set('tipo', t)}>{l}</button>)}</div>
         <div className="form">
-          <Field label="Descrição" span={2}><Input value={x.descricao} onChange={(v) => set('descricao', v)} placeholder="ex.: Mercado, Uber, Jaqueta…" autoFocus /></Field>
-          <Field label="Valor total (R$)"><Input type="number" step="0.01" inputMode="decimal" value={x.valor} onChange={(v) => set('valor', v)} /></Field>
+          <Field label="Descrição" span={2}><Input value={x.descricao} onChange={(v) => set('descricao', v)} placeholder="ex.: Mercado, Uber, Jaqueta…" /></Field>
           <Field label="Data da compra"><Input type="date" value={x.data} onChange={(v) => set('data', v)} /></Field>
           <Field label="Tipo"><Select value={x.tipo} onChange={(v) => set('tipo', v)} options={TIPOS.filter((t) => t !== 'Pagamento de fatura')} /></Field>
           <Field label="Cartão ou conta"><Select value={x.conta} onChange={(v) => set('conta', v)} options={[...new Set([...F.cartoes.filter((c) => c.ativo !== false).map((c) => c.conta), ...CONTAS])]} /></Field>

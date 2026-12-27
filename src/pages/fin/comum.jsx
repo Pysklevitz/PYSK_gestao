@@ -12,7 +12,11 @@ export { proximoId }
 export const COR_STATUS = { Pendente: 'warn', 'Parcialmente recebido': 'gold', Recebido: 'ok', Conciliado: 'muted', Cancelado: 'muted',
   Aberta: 'gold', Fechada: 'warn', Paga: 'ok', Parcial: 'warn', Vencida: 'bad', Futura: 'muted', 'Sem regra': 'muted', 'Sem registro': 'muted' }
 export const St = ({ s }) => <span className={'fc-st ' + (COR_STATUS[s] || 'muted')}>{s}</span>
-export const corCartao = (c) => ({ grafite: ['#141413', '#2a2824', '#E7C98F'], bronze: ['#8A6A2F', '#B08D57', '#FFF4DC'], creme: ['#EDE3CF', '#D9C9A8', '#3a3833'], vinho: ['#4A1F24', '#7A3A3F', '#F3D9C8'], azul: ['#1D2B3A', '#33506B', '#DDE8F2'] }[c?.cor] || ['#141413', '#2a2824', '#E7C98F'])
+// [c1 base, c2 brilho, c3 texto, c0 fundo] — o Nubank fica roxo como no protótipo
+const CORES_CARTAO = { grafite: ['#1a1916', '#3d3830', '#E7C98F', '#0c0c0b'], roxo: ['#2b1c31', '#6a4474', '#F4E9F7', '#140d17'], bronze: ['#6e5226', '#b8945c', '#FFF4DC', '#45331a'],
+  creme: ['#E3D6BC', '#F6EFE1', '#3a3833', '#CDBB96'], vinho: ['#3a171b', '#80404a', '#F3D9C8', '#1f0b0e'], azul: ['#18273a', '#36557A', '#DDE8F2', '#0b1420'] }
+export const corCartao = (c) => CORES_CARTAO[/nubank/i.test(c?.nome || c?.conta || '') && (!c?.cor || c.cor === 'bronze') ? 'roxo' : c?.cor] || CORES_CARTAO.grafite
+export const estiloCartao = (c) => { const [c1, c2, c3, c0] = corCartao(c); return { '--c1': c1, '--c2': c2, '--c3': c3, '--c0': c0 } }
 
 // barra vertical simples (sem biblioteca): itens [{rot, partes:[{v, cor}], dica}]
 export function Barras({ itens, altura = 190, teto, rotTeto }) {

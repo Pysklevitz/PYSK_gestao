@@ -4,7 +4,7 @@ import { useStore, Num } from '../../components/ui.jsx'
 import { EditLanc } from './Lancamentos.jsx'
 import { brl, pct, dt, int } from '../../lib/format.js'
 import { previsoesRecorrentes, ehCartao, EU, resumo, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, terceiros, progressoMetas, insights, hojeISO, gasto, natureza, somaMes, tetoCartao, saldosContas } from '../../lib/financas.js'
-import { curto, reais, Barras, Rosca, PALETA, St, corCartao, efeitoCartao } from './comum.jsx'
+import { curto, reais, Barras, Rosca, PALETA, St, corCartao, estiloCartao, efeitoCartao } from './comum.jsx'
 
 export default function Dashboard() {
   const { F, acesso } = useStore()
@@ -55,7 +55,6 @@ export default function Dashboard() {
   const varGasto = ant.despesa ? mes.despesa / ant.despesa - 1 : 0
   const revisar = F.L.filter((l) => l.revisar).length
   const principal = abertas[0]
-  const [c1, c2, c3] = corCartao(principal?.cartao)
   const maxSaldo = Math.max(1, ...serie.map((s) => Math.abs(s.saldo)))
   return (
     <div className="fc-pagina">
@@ -79,7 +78,7 @@ export default function Dashboard() {
           <button className="fc-kpi" onClick={() => nav('/financas/lancamentos')}><span className="l">Seus gastos</span><strong>{reais(mes.despesa)}</strong><small className={varGasto > 0.05 ? 'bad' : varGasto < -0.05 ? 'ok' : ''}>{ant.despesa ? `${varGasto > 0 ? '▲' : '▼'} ${pct(Math.abs(varGasto), 0)} vs. ${nomeMes(somaMes(comp, -1))}` : '—'}</small></button>
           <button className="fc-kpi" onClick={() => nav('/financas/terceiros')}><span className="l">A receber de terceiros</span><strong>{reais(aReceber)}</strong><small>{T.filter((p) => p.emAberto > 0).length} pessoa(s) · compras desde {nomeMes(F.config.terceiros_corte)}</small></button>
         </div>
-        <button className="fc-cartao" style={{ '--c1': c1, '--c2': c2, '--c3': c3 }} onClick={() => nav('/financas/cartoes')} {...efeitoCartao}>
+        <button className="fc-cartao" style={estiloCartao(principal?.cartao)} onClick={() => nav('/financas/cartoes')} {...efeitoCartao}>
           <div className="fc-cartao-top"><b>Faturas abertas</b><span>{abertas.map((f) => f.cartao?.nome).join(' + ')}</span></div>
           <div className="fc-cartao-v">{reais(totAberta)}</div>
           <div className="fc-cartao-pe">{abertas.map((f) => <span key={f.conta}>{f.cartao?.nome} {reais(f.total)} · vence {dt(f.vencimento).slice(0, 5)}</span>)}</div>

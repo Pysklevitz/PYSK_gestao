@@ -3,7 +3,7 @@ import { useStore, Modal, Field, Input, Select, Table, avisar } from '../../comp
 import { salvarPorChave } from '../../lib/db.js'
 import { brl, dt, pct } from '../../lib/format.js'
 import { EU, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, datasFatura, hojeISO, gasto, natureza, ehCartao, CATEGORIAS, parcelasFuturas } from '../../lib/financas.js'
-import { reais, curto, St, corCartao, proximoId, efeitoCartao } from './comum.jsx'
+import { reais, curto, St, corCartao, estiloCartao, proximoId, efeitoCartao } from './comum.jsx'
 import { EditLanc } from './Lancamentos.jsx'
 
 export default function Cartoes() {
@@ -49,9 +49,9 @@ export default function Cartoes() {
           const k = faturaAberta(x, hoje); const fa = fats.find((f) => f.conta === x.conta && f.comp === k)
           const usado = fats.filter((f) => f.conta === x.conta && f.status !== 'Paga' && f.comp >= k).reduce((a, f) => a + f.total, 0)
           const prox = fats.find((f) => f.conta === x.conta && f.comp > k)
-          const d = datasFatura(x, k); const [c1, c2, c3] = corCartao(x)
+          const d = datasFatura(x, k)
           return (
-            <button key={x.id} className={'fc-cartao grande' + (x.conta === conta ? ' on' : '')} style={{ '--c1': c1, '--c2': c2, '--c3': c3 }} onClick={() => { setConta(x.conta); setComp(k) }} aria-pressed={x.conta === conta} {...efeitoCartao}>
+            <button key={x.id} className={'fc-cartao grande' + (x.conta === conta ? ' on' : '')} style={estiloCartao(x)} onClick={() => { setConta(x.conta); setComp(k) }} aria-pressed={x.conta === conta} {...efeitoCartao}>
               <div className="fc-cartao-top"><b>{x.nome}</b><span>{x.final ? `•••• ${x.final}` : ''}</span></div>
               <div className="fc-chip" />
               <div className="fc-cartao-l">Fatura aberta · {nomeMes(k)}</div>
@@ -158,7 +158,7 @@ function ConfigCartoes({ onClose }) {
             <Field label="Compra no dia do fechamento"><Select value={c.compra_no_fechamento} onChange={(v) => set(i, 'compra_no_fechamento', v)} options={[{ v: 'proxima', l: 'Vai para a fatura seguinte' }, { v: 'atual', l: 'Entra na fatura atual' }]} /></Field>
             <Field label="Limite (R$)"><Input type="number" value={c.limite} onChange={(v) => set(i, 'limite', v)} /></Field>
             <Field label="Final do cartão"><Input value={c.final} onChange={(v) => set(i, 'final', v)} placeholder="opcional" maxLength={4} /></Field>
-            <Field label="Cor"><Select value={c.cor} onChange={(v) => set(i, 'cor', v)} options={[{ v: 'grafite', l: 'Grafite e dourado' }, { v: 'bronze', l: 'Bronze' }, { v: 'creme', l: 'Creme' }, { v: 'vinho', l: 'Vinho' }, { v: 'azul', l: 'Azul noite' }]} /></Field>
+            <Field label="Cor"><Select value={c.cor} onChange={(v) => set(i, 'cor', v)} options={[{ v: 'grafite', l: 'Grafite e dourado' }, { v: 'roxo', l: 'Roxo' }, { v: 'bronze', l: 'Bronze' }, { v: 'creme', l: 'Creme' }, { v: 'vinho', l: 'Vinho' }, { v: 'azul', l: 'Azul noite' }]} /></Field>
           </div>
           <label className="chk"><input type="checkbox" checked={c.ativo !== false} onChange={(e) => set(i, 'ativo', e.target.checked)} /> Cartão ativo</label>
         </div>
