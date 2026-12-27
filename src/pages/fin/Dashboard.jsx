@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, Num } from '../../components/ui.jsx'
 import { brl, pct, dt, int } from '../../lib/format.js'
-import { previsoesRecorrentes, ehCartao, EU, resumo, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, terceiros, progressoMetas, insights, hojeISO, gasto, natureza, somaMes } from '../../lib/financas.js'
+import { previsoesRecorrentes, ehCartao, EU, resumo, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, terceiros, progressoMetas, insights, hojeISO, gasto, natureza, somaMes, tetoCartao } from '../../lib/financas.js'
 import { curto, reais, Barras, MeiaLua, PALETA, St, corCartao } from './comum.jsx'
 
 export default function Dashboard() {
@@ -30,15 +30,17 @@ export default function Dashboard() {
     proximos.sort((a, b) => a.data.localeCompare(b.data))
     const futuro = []
     const base = F.cartoes[0] ? faturaAberta(F.cartoes[0], hoje) : hoje.slice(0, 7)
-    for (let i = 0; i < 6; i++) { const c = somaMes(base, i); futuro.push({ c, v: fats.filter((f) => f.comp === c).reduce((a, f) => a + f.total, 0) }) }
+    for (let i = 0; i < 6; i++) { const c = somaMes(base, i); const fs = fats.filter((f) => f.comp === c); futuro.push({ c, v: fs.reduce((a, f) => a + f.total, 0), seu: fs.reduce((a, f) => a + f.seu, 0), terc: fs.reduce((a, f) => a + f.terceiros, 0) }) }
     const ultimas = [...F.L].filter((l) => l.data <= hoje).sort((a, b) => b.data.localeCompare(a.data) || String(b.id).localeCompare(String(a.id))).slice(0, 6)
     return { mes, ant, abertas, T, metas, ins, serie, proximos: proximos.slice(0, 5), futuro, ultimas }
   }, [F, comp, hoje])
   const { mes, ant, abertas, T, metas, ins, serie, proximos, futuro, ultimas } = D
-  const teto = F.metas.find((m) => m.tipo === 'teto_cartao' && m.ativa !== false)?.valor
+  const compAberta = futuro[0]?.c
+  const teto = compAberta ? tetoCartao(F, compAberta) : null   // vale só para a sua parte
   const invest = metas.find((m) => m.tipo === 'saldo_alvo')
   const aReceber = T.reduce((a, p) => a + p.emAberto, 0)
   const totAberta = abertas.reduce((a, f) => a + f.total, 0)
+  const seuAberta = abertas.reduce((a, f) => a + f.seu, 0)
   const cats = Object.entries(mes.porCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
   const fatias = [...cats.slice(0, 5), ...(cats.length > 5 ? [['Demais', cats.slice(5).reduce((a, [, v]) => a + v, 0)]] : [])].map(([k, v], i) => ({ k, v, cor: PALETA[i] }))
   const varGasto = ant.despesa ? mes.despesa / ant.despesa - 1 : 0
@@ -72,7 +74,7 @@ export default function Dashboard() {
           <div className="fc-cartao-top"><b>Faturas abertas</b><span>{abertas.map((f) => f.cartao?.nome).join(' + ')}</span></div>
           <div className="fc-cartao-v">{reais(totAberta)}</div>
           <div className="fc-cartao-pe">{abertas.map((f) => <span key={f.conta}>{f.cartao?.nome} {reais(f.total)} · vence {dt(f.vencimento).slice(0, 5)}</span>)}</div>
-          {teto ? <div className="fc-cartao-barra"><i className={totAberta > teto ? 'bad' : ''} style={{ width: Math.min(100, (totAberta / teto) * 100) + '%' }} /><small>{totAberta > teto ? `${reais(totAberta - teto)} acima do teto de ${reais(teto)}` : `teto ${reais(teto)}`}</small></div> : null}
+          {teto ? <div className="fc-cartao-barra"><i className={seuAberta > teto ? 'bad' : ''} style={{ width: Math.min(100, (seuAberta / teto) * 100) + '%' }} /><small>sua parte {reais(seuAberta)} · {seuAberta > teto ? `${reais(seuAberta - teto)} acima do teto de ${reais(teto)}` : `teto ${reais(teto)}`}</small></div> : null}
         </button>
       </div>
 
@@ -101,7 +103,7 @@ export default function Dashboard() {
         <section className="fc-card">
           <div className="fc-card-h"><h2>Faturas dos próximos meses</h2></div>
           <small className="muted">compras já feitas + parcelas que ainda vão cair</small>
-          <Barras altura={150} teto={teto} rotTeto={teto ? `teto ${curto(teto)}` : ''} itens={futuro.map((f) => ({ rot: nomeMes(f.c), dica: `${nomeMesLongo(f.c)}: ${brl(f.v)}`, partes: [{ v: f.v, cor: teto && f.v > teto ? 'var(--fc-neg)' : '#B08D57' }] }))} />
+          <Barras altura={150} teto={teto} rotTeto={teto ? `teto (sua parte) ${curto(teto)}` : ''} itens={futuro.map((f) => { const t = tetoCartao(F, f.c); return { rot: nomeMes(f.c), dica: `${nomeMesLongo(f.c)}: ${brl(f.v)} (sua parte ${brl(f.seu)}${f.terc > 0.009 ? `, de outras pessoas ${brl(f.terc)}` : ''})`, partes: [{ v: f.seu, cor: t && f.seu > t ? 'var(--fc-neg)' : '#B08D57' }, ...(f.terc > 0.009 ? [{ v: f.terc, cor: '#8a8273' }] : [])] } })} />
           <p className="fc-nota">{reais(futuro.slice(1, 4).reduce((a, f) => a + f.v, 0))} já comprometidos nas 3 faturas depois da atual.</p>
         </section>
         <section className="fc-card">

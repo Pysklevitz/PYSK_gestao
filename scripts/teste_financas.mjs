@@ -1,5 +1,5 @@
 // Testes obrigatórios do Finance Control 2.0 (npm test)
-import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas, agendaMes, diaDoSalario } from '../src/lib/financas.js'
+import { lerFaturaItau, valorRecorrente, recorrentesMeses, previsoesRecorrentes, saldosContas, sinalNaConta, faturaDaCompra, datasFatura, gerarParcelas, finModelo, resumo, terceiros, faturasCartao, natureza, prepararImportacao, faturaAberta, proximasParcelas, agendaMes, diaDoSalario, orcamentoCategorias, tetoCartao, seuNaFatura } from '../src/lib/financas.js'
 
 let ok = 0, falhas = 0
 const t = (nome, cond, info = '') => { if (cond) { ok++; console.log('OK  ', nome) } else { falhas++; console.log('FALHA', nome, info) } }
@@ -164,6 +164,36 @@ t('Retirada da PYSK (Salário PJ) não apaga o salário previsto do emprego', ag
 t('Salário no último dia útil: jan/27 termina num domingo → sexta 29', diaDoSalario('2027-01') === 29 && diaDoSalario('2027-01', 'ultimo_util') === 29)
 t('Último dia útil: julho/27 termina sábado → sexta 30; março/27 quarta 31', diaDoSalario('2027-07') === 30 && diaDoSalario('2027-03') === 31)
 t('Dia fixo 31 em fevereiro vira 28', diaDoSalario('2027-02', '31') === 28)
+// --- metas por categoria (média dos 3 meses fechados − 10%) e custos fixos ---
+const G = (id, comp, cat, sub, v, extra = {}) => ({ id, data: comp + '-10', competencia: comp, conta: 'Itaú – conta', tipo: 'Despesa', categoria: cat, subcategoria: sub, valor: v, descricao: cat + ' ' + sub, pessoa: 'Guilherme', ...extra })
+const FO = finModelo({ fin_lancamentos: [
+  G('o1', '2026-09', 'Alimentação', 'Mercado', 900), G('o2', '2026-10', 'Alimentação', 'Mercado', 1000), G('o3', '2026-11', 'Alimentação', 'Mercado', 1100), G('o4', '2026-12', 'Alimentação', 'Mercado', 400),
+  G('o5', '2026-11', 'Alimentação', 'Restaurante', 300, { conta: 'Itaú – cartão', pessoa: 'Ana' }),
+  G('o6', '2026-10', 'Moradia', 'Condomínio', 800), G('o7', '2026-11', 'Moradia', 'Condomínio', 800), G('o8', '2026-12', 'Moradia', 'Condomínio', 820),
+  G('o9', '2026-11', 'Moradia', 'Compra do imóvel (ITBI)', 9000),
+  G('o10', '2026-11', 'Assinaturas', 'Streaming', 55.9, { descricao: 'NETFLIX' }), G('o11', '2026-12', 'Assinaturas', 'Streaming', 55.9, { descricao: 'NETFLIX' }),
+], fin_recorrentes: [{ id: 'RC-N', descricao: 'Netflix', palavra: 'NETFLIX', valor: 55.9, tipo: 'Assinatura', categoria: 'Assinaturas', inicio: '2026-01' }] })
+const OR = orcamentoCategorias(FO, '2026-12-27')
+const alim = OR.categorias.find((c) => c.nome === 'Alimentação')
+t('Meta: média de set–nov (1000) menos 10% = 900', alim.meta === 900 && alim.media === 1000, alim)
+t('Meta: gasto de terceiro (Ana) não entra', alim.serie[alim.comps.indexOf('2026-11')] === 1100)
+t('Gasto do mês atual comparado com a meta', alim.gasto === 400 && Math.abs(alim.pct - 400 / 900) < 1e-9)
+t('Custos fixos: condomínio + assinatura cadastrada, sem corte de 10%', OR.fixos.gasto === 875.9 && OR.fixos.meta === Math.round(((0 + 800 + 855.9) / 3) / 10) * 10, OR.fixos)
+t('ITBI (compra do imóvel) fica em Moradia, fora dos fixos', OR.categorias.find((c) => c.nome === 'Moradia')?.serie.includes(9000) && !OR.fixos.serie.includes(9800))
+t('Assinatura cadastrada não aparece duplicada na categoria', !OR.categorias.find((c) => c.nome === 'Assinaturas'))
+const FO2 = finModelo({ fin_lancamentos: FO.L, fin_config: [{ chave: 'orcamentos', valor: JSON.stringify({ 'Alimentação': 1200 }) }] })
+t('Meta trocada por você vale no lugar da automática', orcamentoCategorias(FO2, '2026-12-27').categorias.find((c) => c.nome === 'Alimentação').meta === 1200)
+
+// --- teto do cartão: só a sua parte, com valor novo a partir de um mês ---
+const FTe = finModelo({ fin_cartoes: [{ id: 'CT-01', ...ITAU, ordem: 1 }], fin_metas: [{ id: 'MT-01', tipo: 'teto_cartao', nome: 'Teto', valor: 3000, ativa: true }],
+  fin_config: [{ chave: 'teto_cartao_hist', valor: JSON.stringify([{ desde: '0000-00', valor: 4000 }, { desde: '2027-03', valor: 3000 }]) }],
+  fin_lancamentos: [{ id: 'TE1', data: '2026-12-20', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 3500, descricao: 'Minha compra', pessoa: 'Guilherme' },
+    { id: 'TE2', data: '2026-12-21', competencia: '2027-01', conta: 'Itaú – cartão', tipo: 'Despesa', valor: 6500, descricao: 'Compra da Lari', pessoa: 'Lari' }] })
+t('Teto: só a sua parte da fatura conta (10 mil de fatura, 3,5 mil seus)', Math.round(seuNaFatura(FTe, '2027-01', '2026-12-27')) === 3500)
+t('Teto: R$ 4.000 até fevereiro e R$ 3.000 a partir de março', tetoCartao(FTe, '2027-01') === 4000 && tetoCartao(FTe, '2027-02') === 4000 && tetoCartao(FTe, '2027-03') === 3000 && tetoCartao(FTe, '2027-08') === 3000)
+const FTe2 = finModelo({ fin_metas: [{ id: 'MT-01', tipo: 'teto_cartao', nome: 'Teto', valor: 4000, ativa: true }], fin_lancamentos: [] })
+t('Teto sem histórico usa o valor da meta', tetoCartao(FTe2, '2027-01') === 4000)
+
 const FT2 = finModelo({ fin_contas: [], fin_lancamentos: [], fin_config: [{ chave: 'salario_previsto', valor: '0' }] })
 t('Sem saldo informado: avisa (temSaldo falso)', agendaMes(FT2, '2027-01', '2027-01-08').temSaldo === false)
 

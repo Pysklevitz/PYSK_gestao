@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { useStore, Page, Card, Table, Modal, Field, Input, Select, Badge, confirmar } from '../../components/ui.jsx'
-import { inserir, atualizar, proximoId } from '../../lib/db.js'
+import { inserir, atualizar, proximoId, salvarPorChave } from '../../lib/db.js'
 import { brl, pct, dt } from '../../lib/format.js'
-import { valorRecorrente, EU, CONTAS, CATEGORIAS, nomeMes, nomeMesLongo, projecao, progressoMetas, faturasCartao, gerarParcelas, hojeISO, cartaoDaConta } from '../../lib/financas.js'
+import { valorRecorrente, EU, CONTAS, CATEGORIAS, nomeMes, nomeMesLongo, projecao, progressoMetas, faturasCartao, gerarParcelas, hojeISO, cartaoDaConta, tetoCartao, historicoTeto, faturaAberta, somaMes } from '../../lib/financas.js'
 import { reais, curto, Barras } from './comum.jsx'
 
 export default function Planejamento() {
@@ -11,7 +11,7 @@ export default function Planejamento() {
   const [cen, setCen] = useState('base')
   const fator = { otimista: 0.9, base: 1, pessimista: 1.15 }[cen]
   const P = useMemo(() => projecao(F, 6, fator, hoje), [F, fator, hoje])
-  const teto = F.metas.find((m) => m.tipo === 'teto_cartao' && m.ativa !== false)?.valor
+  const teto = tetoCartao(F, F.cartoes[0] ? faturaAberta(F.cartoes[0], hoje) : hoje.slice(0, 7))
   const [sim, setSim] = useState({ valor: 2400, parcelas: 6, conta: F.cartoes[0]?.conta || 'Itaú – cartão' })
   const [rc, setRc] = useState(null)
   const fats = useMemo(() => faturasCartao(F, hoje), [F, hoje])
@@ -58,7 +58,9 @@ export default function Planejamento() {
 
 // ======================= Metas =======================
 export function Metas() {
-  const { F, db, add, upd, del } = useStore()
+  const { F, db, add, upd, del, run } = useStore()
+  const compAberta = F.cartoes[0] ? faturaAberta(F.cartoes[0], hojeISO()) : hojeISO().slice(0, 7)
+  const histTeto = historicoTeto(F)
   const comp = hojeISO().slice(0, 7)
   const M = progressoMetas(F, comp)
   const [ed, setEd] = useState(null)
@@ -76,7 +78,7 @@ export function Metas() {
       <div className="metas">
         {M.map((m) => (
           <button key={m.id} className="meta" onClick={() => setEd({ ...m })}>
-            <div className="meta-top"><span className="meta-n">{m.prioridade}</span><div><b>{m.nome}</b><small>{TIPO[m.tipo]} · {m.tipo === 'percentual_poupanca' ? pct(m.valor, 0) : brl(m.valor)}{m.prazo ? ` · até ${dt(String(m.prazo).slice(0, 10))}` : ''}</small></div>
+            <div className="meta-top"><span className="meta-n">{m.prioridade}</span><div><b>{m.nome}</b><small>{TIPO[m.tipo]} · {m.tipo === 'percentual_poupanca' ? pct(m.valor, 0) : m.teto ? brl(m.alvo) : brl(m.valor)}{m.teto && histTeto.find((h) => h.desde > compAberta) ? ` → ${brl(histTeto.find((h) => h.desde > compAberta).valor)} a partir de ${nomeMes(histTeto.find((h) => h.desde > compAberta).desde)}` : ''}{m.prazo ? ` · até ${dt(String(m.prazo).slice(0, 10))}` : ''}</small></div>
               <Badge tone={!m.comecou ? '' : m.ok ? 'ok' : m.teto ? 'bad' : 'warn'}>{!m.comecou ? 'começa ' + nomeMes(String(m.inicio).slice(0, 7)) : m.ok ? 'no ritmo' : m.teto ? 'acima' : 'atrás'}</Badge></div>
             <span className="bar"><i className={m.teto && m.pct > 1 ? 'bad' : ''} style={{ width: Math.min(100, (m.pct || 0) * 100) + '%' }} /></span>
             <small>{m.linha}</small>
@@ -103,6 +105,8 @@ export function Metas() {
           <Field label="Nome" span={2}><Input value={ed.nome} onChange={(v) => setEd({ ...ed, nome: v })} /></Field>
           <Field label="Tipo"><Select value={ed.tipo} onChange={(v) => setEd({ ...ed, tipo: v })} options={Object.entries(TIPO).map(([v, l]) => ({ v, l }))} /></Field>
           <Field label={ed.tipo === 'percentual_poupanca' ? 'Percentual (0,20 = 20%)' : 'Valor (R$)'}><Input type="number" step="0.01" value={ed.valor} onChange={(v) => setEd({ ...ed, valor: v })} /></Field>
+          {!ed.novo && ed.tipo === 'teto_cartao' && <Field label="O valor novo vale a partir da fatura de" span={2}><Select value={ed.desde || compAberta} onChange={(v) => setEd({ ...ed, desde: v })} options={Array.from({ length: 13 }, (_, i) => somaMes(compAberta, i - 1)).map((c) => ({ v: c, l: nomeMesLongo(c) }))} /></Field>}
+          {!ed.novo && ed.tipo === 'teto_cartao' && <p className="note" style={{ gridColumn: '1 / -1', margin: 0 }}>O teto vale só para a <b>sua parte</b> da fatura (sem compras de outras pessoas). Mudar o valor aqui não altera os meses anteriores.{histTeto.length > 0 && <> Histórico: {histTeto.map((h) => `${h.desde === '0000-00' ? 'antes' : 'desde ' + nomeMes(h.desde)}: ${brl(h.valor)}`).join(' · ')}.</>}</p>}
           <Field label="Começa em"><Input type="date" value={String(ed.inicio || '').slice(0, 10)} onChange={(v) => setEd({ ...ed, inicio: v })} /></Field>
           <Field label="Prazo"><Input type="date" value={String(ed.prazo || '').slice(0, 10)} onChange={(v) => setEd({ ...ed, prazo: v })} /></Field>
           <Field label="Prioridade"><Input type="number" value={ed.prioridade} onChange={(v) => setEd({ ...ed, prioridade: v })} /></Field>
@@ -113,6 +117,17 @@ export function Metas() {
           <button className="ghost" onClick={() => setEd(null)}>Cancelar</button>
           <button className="primary" disabled={!ed.nome || !(Number(ed.valor) > 0)} onClick={async () => {
             const r = { nome: ed.nome, tipo: ed.tipo, valor: Number(ed.valor), inicio: ed.inicio || null, prazo: ed.prazo || null, prioridade: Number(ed.prioridade) || 1, obs: ed.obs || null, ativa: true }
+            // teto do cartão: o valor novo entra no histórico a partir do mês escolhido (meses anteriores não mudam)
+            const antes = (db.fin_metas || []).find((x) => x.id === ed.id)
+            if (!ed.novo && ed.tipo === 'teto_cartao' && antes && Number(antes.valor) !== r.valor) {
+              const desde = ed.desde || compAberta
+              let h = historicoTeto(F)
+              if (!h.length) h = [{ desde: '0000-00', valor: Number(antes.valor) }]
+              h = [...h.filter((x) => x.desde !== desde), { desde, valor: r.valor }].sort((a, b) => a.desde.localeCompare(b.desde))
+              const ok = await run(async () => { await salvarPorChave('fin_config', { chave: 'teto_cartao_hist', valor: JSON.stringify(h) }); await atualizar('fin_metas', ed.id, r) }, `Teto do cartão: ${brl(r.valor)} a partir da fatura de ${nomeMesLongo(desde)}.`)
+              if (ok) setEd(null)
+              return
+            }
             const ok = ed.novo ? await add('fin_metas', { ...r, id: proximoId(db.fin_metas || [], 'id', 'MT-', 2) }, 'Meta criada.') : await upd('fin_metas', ed.id, r, 'Meta atualizada.')
             if (ok) setEd(null)
           }}>Salvar</button>

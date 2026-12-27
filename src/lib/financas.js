@@ -157,6 +157,16 @@ export function pessoasDevedoras(L, desde = DIVIDAS_DESDE) {
   }).filter((x) => x.gasto > 0 || x.pago > 0).sort((a, b) => b.saldo - a.saldo)
 }
 // metas: progresso
+// Teto do cartão: vale só para a SUA parte da fatura (sem as compras de outras pessoas).
+// O valor pode mudar a partir de um mês: histórico em fin_config "teto_cartao_hist" = [{ desde: 'AAAA-MM', valor }].
+// Meses antes da primeira mudança usam o valor da meta "Teto do cartão".
+export function historicoTeto(F) { try { return (JSON.parse(F.config.teto_cartao_hist || '[]') || []).filter((h) => h && h.desde && Number(h.valor) > 0).sort((a, b) => a.desde.localeCompare(b.desde)) } catch (e) { return [] } }
+export function tetoCartao(F, comp) {
+  const base = F.metas.find((m) => m.tipo === 'teto_cartao' && m.ativa !== false)
+  const h = historicoTeto(F).filter((x) => x.desde <= comp).pop()
+  return h ? Number(h.valor) : base ? Number(base.valor) : null
+}
+export function seuNaFatura(F, comp, hoje = hojeISO()) { return faturasCartao(F, hoje).filter((f) => f.comp === comp).reduce((a, f) => a + f.seu, 0) }
 export function progressoMetas(F, hojeComp) {
   const inv = F.patrimonio.filter((p) => p.tipo === 'Investimento')
   // saldo investido = último registro de cada investimento + aportes lançados depois dele
@@ -177,8 +187,9 @@ export function progressoMetas(F, hojeComp) {
     }
     if (m.tipo === 'saldo_alvo') return { ...m, alvo: m.valor, feito: investido, pct: investido / m.valor, linha: `${fmt(investido)} de ${fmt(m.valor)} investidos`, ok: investido >= m.valor, comecou: true }
     if (m.tipo === 'teto_cartao') {
-      const fat = faturas(F.L).find((f) => f.comp === hojeComp)?.total || 0
-      return { ...m, alvo: m.valor, feito: fat, pct: fat / m.valor, linha: `fatura de ${nomeMes(hojeComp)}: ${fmt(fat)} · teto ${fmt(m.valor)}`, ok: fat <= m.valor, teto: true, comecou: hojeComp >= ini }
+      const comp = F.cartoes[0] ? faturaAberta(F.cartoes[0], hojeISO()) : hojeComp
+      const fat = seuNaFatura(F, comp), teto = tetoCartao(F, comp) || m.valor
+      return { ...m, alvo: teto, feito: fat, pct: fat / teto, linha: `sua parte na fatura de ${nomeMes(comp)}: ${fmt(fat)} · teto ${fmt(teto)}`, ok: fat <= teto, teto: true, comecou: comp >= ini }
     }
     if (m.tipo === 'percentual_poupanca') {
       const r = resumo(F.L.filter((l) => l.competencia === hojeComp))
@@ -428,13 +439,13 @@ export function terceiros(F, hoje = hojeISO()) {
 export function insights(F, hoje = hojeISO()) {
   const out = []
   const fats = faturasCartao(F, hoje)
-  const teto = F.metas.find((m) => m.tipo === 'teto_cartao' && m.ativa !== false)?.valor
   const abertaComp = F.cartoes[0] ? faturaAberta(F.cartoes[0], hoje) : null
-  const doMes = (comp) => fats.filter((f) => f.comp === comp).reduce((a, f) => a + f.total, 0)
+  const teto = abertaComp ? tetoCartao(F, abertaComp) : null
+  const doMes = (comp) => fats.filter((f) => f.comp === comp).reduce((a, f) => a + f.seu, 0)   // só a sua parte conta para o teto
   if (teto && abertaComp) {
     const v = doMes(abertaComp)
-    if (v > teto) out.push({ tag: 'Alerta', tom: 'bad', t: `A fatura de ${nomeMesLongo(abertaComp)} já está em ${fmt(v)}, ${Math.round((v / teto - 1) * 100)}% acima do teto de ${fmt(teto)}.`, d: 'Soma de todos os cartões, incluindo parcelas já contratadas.', link: '/financas/cartoes' })
-    else if (v > 0) out.push({ tag: 'Teto do cartão', tom: 'ok', t: `A fatura de ${nomeMesLongo(abertaComp)} está em ${fmt(v)}: dentro do teto de ${fmt(teto)}.`, d: `Ainda cabem ${fmt(teto - v)} até o teto.`, link: '/financas/cartoes' })
+    if (v > teto) out.push({ tag: 'Alerta', tom: 'bad', t: `Sua parte na fatura de ${nomeMesLongo(abertaComp)} já está em ${fmt(v)}, ${Math.round((v / teto - 1) * 100)}% acima do teto de ${fmt(teto)}.`, d: 'Soma de todos os cartões, só o que é seu (sem compras de outras pessoas), incluindo parcelas já contratadas.', link: '/financas/cartoes' })
+    else if (v > 0) out.push({ tag: 'Teto do cartão', tom: 'ok', t: `Sua parte na fatura de ${nomeMesLongo(abertaComp)} está em ${fmt(v)}: dentro do teto de ${fmt(teto)}.`, d: `Ainda cabem ${fmt(teto - v)} até o teto.`, link: '/financas/cartoes' })
   }
   // categorias: último mês fechado × média dos 6 anteriores
   const comps = F.comps.filter((c) => c <= hoje.slice(0, 7))
@@ -610,6 +621,42 @@ export function saldosContas(F, hoje = hojeISO()) {
     return { ...c, saldo, movsDesde: desde.length, entrou: doMes.filter((l) => efeito(l) > 0).reduce((a, l) => a + efeito(l), 0), saiu: -doMes.filter((l) => efeito(l) < 0).reduce((a, l) => a + efeito(l), 0),
       ultimo: movs.map((l) => l.data).sort().pop(), ultimos: [...movs].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 8).map((l) => ({ ...l, efeito: efeito(l) })) }
   })
+}
+
+// ---------- Categorias: meta de cada uma e custos fixos ----------
+// Meta automática = média dos seus gastos na categoria nos últimos 3 meses fechados, menos 10%.
+// Custos fixos (moradia recorrente + o que está ligado a um fixo/assinatura cadastrado) não têm corte de 10%:
+// a meta é não passar da própria média. Você pode trocar qualquer meta (fica em fin_config "orcamentos").
+export const SUBS_FIXAS = { Moradia: ['Financiamento', 'Condomínio', 'Energia', 'Gás', 'Internet e telefone'] }
+export function ehFixo(F, l) {
+  if ((SUBS_FIXAS[l.categoria] || []).includes(l.subcategoria)) return true
+  return (F.recorrentes || []).some((r) => ligadoA(r, l))
+}
+export function orcamentoCategorias(F, hoje = hojeISO(), opts = {}) {
+  const corte = opts.corte ?? 0.10, nMeses = opts.meses ?? 3
+  const atual = hoje.slice(0, 7)
+  const comps = Array.from({ length: 12 }, (_, i) => somaMes(atual, i - 11))   // 12 meses até o atual
+  const fechados = comps.filter((c) => c < atual).slice(-nMeses)
+  const pess = F.L.filter((l) => natureza(l) === 'pessoal' && gasto(l) > 0)
+  const porMes = (filtro) => comps.map((c) => Math.round(pess.filter((l) => l.competencia === c && filtro(l)).reduce((a, l) => a + gasto(l), 0) * 100) / 100)
+  let salvos = {}; try { salvos = JSON.parse(F.config.orcamentos || '{}') || {} } catch (e) { salvos = {} }
+  const arred = (v) => Math.round(v / 10) * 10
+  const linha = (nome, filtro, fixo) => {
+    const serie = porMes(filtro)
+    const ult = serie.slice(comps.indexOf(fechados[0]), comps.indexOf(atual))
+    const media = ult.length ? ult.reduce((a, v) => a + v, 0) / ult.length : 0
+    const auto = arred(fixo ? media : media * (1 - corte))
+    const meta = salvos[nome] != null ? Number(salvos[nome]) : auto
+    const gastoAtual = serie[serie.length - 1]
+    const ant = serie[serie.length - 2]
+    return { nome, fixo, serie, comps, media: Math.round(media * 100) / 100, metaAuto: auto, meta, manual: salvos[nome] != null, gasto: gastoAtual, anterior: ant, pct: meta > 0 ? gastoAtual / meta : 0,
+      subs: Object.entries(pess.filter((l) => l.competencia === atual && filtro(l)).reduce((m, l) => { const k = l.subcategoria || 'Sem subcategoria'; m[k] = (m[k] || 0) + gasto(l); return m }, {})).sort((a, b) => b[1] - a[1]) }
+  }
+  const cats = [...new Set(pess.filter((l) => comps.includes(l.competencia)).map((l) => l.categoria || 'Outros'))]
+    .filter((c) => !['Cartão sem detalhamento', 'Investimento', 'Transferência entre contas', 'Pagamento de fatura'].includes(c))
+  const lista = cats.map((c) => linha(c, (l) => (l.categoria || 'Outros') === c && !ehFixo(F, l), false)).filter((x) => x.serie.some((v) => v > 0))
+  const fixos = linha('Custos fixos', (l) => ehFixo(F, l), true)
+  return { atual, comps, fechados, fixos, categorias: lista.sort((a, b) => b.gasto - a.gasto || b.media - a.media), corte, nMeses }
 }
 
 // ---------- Linha do tempo do dinheiro: saldo previsto dia a dia ----------

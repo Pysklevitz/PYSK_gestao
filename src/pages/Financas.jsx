@@ -12,8 +12,10 @@ import Planejamento from './fin/Planejamento.jsx'
 import Fixos from './fin/Fixos.jsx'
 import Contas from './fin/Contas.jsx'
 import Agenda from './fin/Agenda.jsx'
+import Categorias from './fin/Categorias.jsx'
+import RelatoriosFin from './fin/RelatoriosFin.jsx'
 
-const ABAS = [['visao', 'Dashboard'], ['agenda', 'Calendário'], ['contas', 'Contas'], ['cartoes', 'Cartões'], ['lancamentos', 'Lançamentos'], ['fixos', 'Fixos e assinaturas'], ['terceiros', 'Terceiros'], ['inteligencia', 'Inteligência'], ['planejamento', 'Planejamento']]
+const ABAS = [['visao', 'Dashboard'], ['agenda', 'Calendário'], ['contas', 'Contas'], ['cartoes', 'Cartões'], ['lancamentos', 'Lançamentos'], ['categorias', 'Categorias'], ['relatorios', 'Relatórios'], ['fixos', 'Fixos e assinaturas'], ['terceiros', 'Terceiros'], ['inteligencia', 'Inteligência'], ['planejamento', 'Planejamento']]
 const ALIAS = { pessoas: 'terceiros', metas: 'planejamento' }
 
 export default function Financas() {
@@ -54,6 +56,8 @@ export default function Financas() {
       {aba === 'fixos' && <Fixos />}
       {aba === 'contas' && <Contas />}
       {aba === 'agenda' && <Agenda />}
+      {aba === 'categorias' && <Categorias />}
+      {aba === 'relatorios' && <RelatoriosFin />}
       {novo && <NovoLanc onClose={() => setNovo(false)} />}
     </div>
   )

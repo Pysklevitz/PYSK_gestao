@@ -4,7 +4,7 @@ import { useStore, Num } from '../components/ui.jsx'
 import Stories from '../components/Stories.jsx'
 import { Ic, Mono } from '../components/icons.jsx'
 import { today, recompra, caixa } from '../lib/calc.js'
-import { faturasCartao, faturaAberta, hojeISO, nomeMes } from '../lib/financas.js'
+import { faturasCartao, faturaAberta, hojeISO, nomeMes, tetoCartao } from '../lib/financas.js'
 import { brl, int, pct } from '../lib/format.js'
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
@@ -64,7 +64,7 @@ export default function Hoje() {
   const max14 = Math.max(1, ...d.dias14.map((x) => x.v))
   const var14 = d.ant14 ? d.tot14 / d.ant14 - 1 : null
   const fmtD = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : ''
-  const fin = acesso.fin && F && F.L.length > 0 ? (() => { const h = hojeISO(); const k = F.cartoes[0] ? faturaAberta(F.cartoes[0], h) : h.slice(0, 7); return { comp: k, total: faturasCartao(F, h).filter((x) => x.comp === k).reduce((a, x) => a + x.total, 0), teto: F.metas.find((m) => m.tipo === 'teto_cartao')?.valor || 4000 } })() : null
+  const fin = acesso.fin && F && F.L.length > 0 ? (() => { const h = hojeISO(); const k = F.cartoes[0] ? faturaAberta(F.cartoes[0], h) : h.slice(0, 7); const fs = faturasCartao(F, h).filter((x) => x.comp === k); return { comp: k, total: fs.reduce((a, x) => a + x.total, 0), seu: fs.reduce((a, x) => a + x.seu, 0), teto: tetoCartao(F, k) || 4000 } })() : null
   // Stories: os recados do dia, com os mesmos números das telas
   const stories = (() => {
     const out = []
@@ -80,8 +80,8 @@ export default function Hoje() {
       const fs = faturasCartao(F, hojeISO()).filter((x) => x.comp === fin.comp)
       const venc = fs.map((x) => x.vencimento).filter(Boolean).sort()[0]
       const terc = fs.reduce((a, x) => a + x.terceiros, 0)
-      out.push({ id: 'fatura', nome: 'Fatura', icone: Ic.financas({ size: 22 }), tema: 'terra', tom: fin.total > fin.teto ? 'alerta' : '', sobre: `Fatura aberta · ${nomeMes(fin.comp)}`, grande: brlCurto(fin.total),
-        texto: `${venc ? `Vence em ${fmtD(venc)}. ` : ''}${fin.total > fin.teto ? `Está ${brl(fin.total - fin.teto)} acima do teto de ${brl(fin.teto)}.` : `Cabem ${brl(fin.teto - fin.total)} até o teto.`}${terc > 0.009 ? ` ${brl(terc)} são de outras pessoas.` : ''}`,
+      out.push({ id: 'fatura', nome: 'Fatura', icone: Ic.financas({ size: 22 }), tema: 'terra', tom: fin.seu > fin.teto ? 'alerta' : '', sobre: `Fatura aberta · ${nomeMes(fin.comp)}`, grande: brlCurto(fin.total),
+        texto: `${venc ? `Vence em ${fmtD(venc)}. ` : ''}Sua parte: ${brl(fin.seu)}. ${fin.seu > fin.teto ? `Está ${brl(fin.seu - fin.teto)} acima do teto de ${brl(fin.teto)}.` : `Cabem ${brl(fin.teto - fin.seu)} até o teto de ${brl(fin.teto)}.`}${terc > 0.009 ? ` ${brl(terc)} são de outras pessoas.` : ''}`,
         acao: 'Ver cartões', to: '/financas/cartoes' })
     }
     const alertaEst = d.tarefas.find((t) => t.to === '/estoque')
@@ -144,9 +144,9 @@ export default function Hoje() {
               </Link>
               {fin && <Link to="/financas" className="hj-card hj-link">
                 <span className="hj-l">{Ic.financas({ size: 18 })} Fatura aberta · {nomeMes(fin.comp)}</span>
-                <b className={'hj-v' + (fin.total > fin.teto ? ' bad' : '')}>{brl(fin.total)}</b>
-                <span className="hk-barra"><i className={fin.total > fin.teto ? 'bad' : ''} style={{ width: Math.min(100, (fin.total / fin.teto) * 100) + '%' }} /></span>
-                <small>{fin.total > fin.teto ? `${brl(fin.total - fin.teto)} acima do teto` : `cabem ${brl(fin.teto - fin.total)} até o teto de ${brl(fin.teto)}`}</small>
+                <b className={'hj-v' + (fin.seu > fin.teto ? ' bad' : '')}>{brl(fin.total)}</b>
+                <span className="hk-barra"><i className={fin.seu > fin.teto ? 'bad' : ''} style={{ width: Math.min(100, (fin.seu / fin.teto) * 100) + '%' }} /></span>
+                <small>sua parte {brl(fin.seu)} · {fin.seu > fin.teto ? `${brl(fin.seu - fin.teto)} acima do teto` : `cabem ${brl(fin.teto - fin.seu)} até o teto de ${brl(fin.teto)}`}</small>
               </Link>}
             </div>
           </section>
