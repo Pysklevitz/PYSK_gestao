@@ -85,6 +85,12 @@ t('Parcela 10/18 não é confundida com a 9/18 do mês anterior', pj[0].duplicad
 const pj2 = prepararImportacao(la, { competencia: '2027-01', regras: [], existentes: [...exist, { ...pj[0], id: 'X2' }] })
 t('Importar a mesma fatura de novo não duplica', pj2[0].duplicado === true)
 
+// extrato da conta: salário da PYSK lançado à mão é trocado pelo do banco (sem duplicar)
+const manSal = [{ id: 'FL-90001', conta: 'Itaú – conta', data: '2027-01-10', competencia: '2027-01', valor: 1500, tipo: 'Receita', categoria: 'Salário', subcategoria: 'PJ', descricao: 'Salário PYSK (retirada do caixa)', origem: 'manual', pessoa: 'Guilherme' }]
+const ext = prepararImportacao({ conta: 'Itaú – conta', cartao: false, linhas: [{ data: '2027-01-11', descricao: 'PIX RECEBIDO PYSKLEVITZ SILVA LTDA', valorBruto: 1500 }, { data: '2027-01-20', descricao: 'PIX RECEBIDO OUTRO', valorBruto: 1500 }] }, { regras: [], existentes: manSal })
+t('Extrato: Pix da PYSK substitui o salário lançado no Caixa', ext[0].substitui === 'FL-90001' && ext[0].categoria === 'Salário')
+t('Extrato: outro Pix de mesmo valor, 10 dias depois, não substitui', !ext[1].substitui)
+
 // --- assinaturas ---
 const NF = { id: 'RC-001', descricao: 'Netflix', palavra: 'NETFLIX', conta: 'Itaú – cartão', valor: 59.9, historico: [{ desde: '2027-02', valor: 25.9 }], tipo: 'Assinatura' }
 t('Preço antigo vale para trás', valorRecorrente(NF, '2027-01') === 59.9)
@@ -153,6 +159,8 @@ t('Salário previsto no dia configurado (25)', dia(25).saldo === 14400 && ag.sal
 t('Menor saldo do mês é apontado', ag.menor && ag.menor.dia >= 20 && ag.menor.saldo === 4400, ag.menor)
 const agF = agendaMes(FT, '2027-02', '2027-01-08')
 t('Mês seguinte continua do saldo final do anterior', agF.saldoInicial === 14400 && agF.dias[0].saldo === 14400, agF.saldoInicial)
+const FT3 = finModelo({ fin_contas: [{ id: 'CC-01', nome: 'Itaú – conta', saldo_inicial: 0, data_inicial: '2027-01-01' }], fin_config: [{ chave: 'salario_previsto', valor: '10000' }], fin_lancamentos: [{ id: 'S1', data: '2027-01-05', competencia: '2027-01', conta: 'Itaú – conta', tipo: 'Receita', categoria: 'Salário', subcategoria: 'PJ', valor: 800, descricao: 'Salário PYSK' }] })
+t('Retirada da PYSK (Salário PJ) não apaga o salário previsto do emprego', agendaMes(FT3, '2027-01', '2027-01-08').dias[28].eventos.some((e) => e.t === 'Salário previsto'))
 t('Salário no último dia útil: jan/27 termina num domingo → sexta 29', diaDoSalario('2027-01') === 29 && diaDoSalario('2027-01', 'ultimo_util') === 29)
 t('Último dia útil: julho/27 termina sábado → sexta 30; março/27 quarta 31', diaDoSalario('2027-07') === 30 && diaDoSalario('2027-03') === 31)
 t('Dia fixo 31 em fevereiro vira 28', diaDoSalario('2027-02', '31') === 28)

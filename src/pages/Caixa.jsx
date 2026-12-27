@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { Page, Card, Table, Modal, Field, Input, Select, useStore, confirmar } from '../components/ui.jsx'
 import { Ic } from '../components/icons.jsx'
 import { caixa, CAIXA_TIPOS, today } from '../lib/calc.js'
-import { proximoId } from '../lib/db.js'
+import { proximoId, inserir, atualizar, excluir } from '../lib/db.js'
+import { EU, CONTAS, gerarParcelas } from '../lib/financas.js'
+import { novoIdLanc } from './fin/comum.jsx'
 import { brl, dt, pct } from '../lib/format.js'
 
 const TIPOS_FORM = ['Retirada (salário)', 'Aporte do sócio', 'Saída avulsa', 'Entrada avulsa', 'Ajuste (+)', 'Ajuste (−)', 'Saldo inicial']
@@ -18,15 +20,38 @@ const AJUDA = {
 }
 
 export default function Caixa() {
-  const { M, db, add, del } = useStore()
+  const { M, db, add, del, F, acesso, run } = useStore()
+  const podeFin = !!(acesso?.fin && F)
+  const contasFin = podeFin ? [...new Set([...F.contas.filter((c) => c.ativo !== false).map((c) => c.nome), ...CONTAS.filter((c) => !/cart[aã]o/i.test(c) && c !== 'Conta PJ')])] : []
+  const contaPadrao = contasFin.includes('Itaú – conta') ? 'Itaú – conta' : contasFin[0]
+  // lançamento das Finanças criado junto com uma retirada do caixa (para apagar os dois juntos)
+  const ligadoFin = (cxId) => (podeFin ? F.L.find((l) => l.origem === 'manual' && String(l.obs || '').includes(`[${cxId}]`)) : null)
   const C = useMemo(() => caixa(M), [M])
   const [lanc, setLanc] = useState(null)
   const [ini, setIni] = useState({ valor: '', data: today() })
-  const novo = (tipo) => setLanc({ tipo, valor: '', data: today(), descricao: '' })
+  const novo = (tipo) => setLanc({ tipo, valor: '', data: today(), descricao: '', fin: podeFin, conta: contaPadrao })
   const salvar = async (m) => {
-    const ok = await add('caixa_movimentos', { id: proximoId(db.caixa_movimentos || [], 'id', 'CX-'), data: m.data, tipo: m.tipo, valor: Math.abs(Number(m.valor)), descricao: m.descricao || null }, 'Lançamento registrado no caixa.')
+    const cx = { id: proximoId(db.caixa_movimentos || [], 'id', 'CX-'), data: m.data, tipo: m.tipo, valor: Math.abs(Number(m.valor)), descricao: m.descricao || null }
+    // Retirada de salário: entra também como receita na sua conta das Finanças (um lançamento só, sem digitar duas vezes)
+    if (m.tipo === 'Retirada (salário)' && m.fin && podeFin && m.conta) {
+      const base = { data: m.data, conta: m.conta, tipo: 'Receita', categoria: 'Salário', subcategoria: 'PJ', descricao: m.descricao ? `Salário PYSK · ${m.descricao}` : 'Salário PYSK (retirada do caixa)',
+        valor: cx.valor, pessoa: EU, origem: 'manual', revisar: false, obs: `Retirada do Caixa da PYSK [${cx.id}]` }
+      const [l] = gerarParcelas(base, 1, null)
+      const r = { ...l, id: novoIdLanc(db.fin_lancamentos || [])[0] }
+      if (!F.tem2) { delete r.vencimento; delete r.competencia_manual; delete r.justificativa; delete r.grupo }
+      const ok = await run(async () => { await inserir('caixa_movimentos', cx); await inserir('fin_lancamentos', r) }, `Salário registrado no caixa e lançado em ${m.conta}.`)
+      if (ok) setLanc(null)
+      return ok
+    }
+    const ok = await add('caixa_movimentos', cx, 'Lançamento registrado no caixa.')
     if (ok) setLanc(null)
     return ok
+  }
+  const apagar = async (l) => {
+    const f = l.tipo === 'Retirada (salário)' ? ligadoFin(l.id) : null
+    if (!(await confirmar(`Apagar o lançamento "${l.tipo}" de ${brl(Math.abs(l.valor))}?${f ? `\n\nO salário lançado em ${f.conta} (Finanças) também ${F.tem2 ? 'vai para a lixeira' : 'será apagado'}.` : ''}`, { perigo: true, ok: 'Apagar' }))) return
+    if (!f) return del('caixa_movimentos', l.id, 'Lançamento apagado.')
+    run(async () => { await excluir('caixa_movimentos', l.id); if (F.tem2) await atualizar('fin_lancamentos', f.id, { excluido_em: new Date().toISOString() }); else await excluir('fin_lancamentos', f.id) }, `Lançamento apagado no caixa e em ${f.conta}.`)
   }
 
   if (!C.iniciado) return (
@@ -77,7 +102,7 @@ export default function Caixa() {
           { h: 'Movimento', r: (l) => <><b>{l.tipo}</b>{l.desc && <div className="muted">{l.desc}</div>}</> },
           { h: 'Valor', r: (l) => <b className={l.valor < 0 ? 'neg' : 'pos'}>{l.valor < 0 ? '− ' : '+ '}{brl(Math.abs(l.valor))}</b>, n: 1 },
           { h: 'Saldo', r: (l) => brl(l.saldo), n: 1 },
-          { h: '', r: (l) => l.manual && <button className="ghost small" title="Apagar lançamento" onClick={async () => (await confirmar(`Apagar o lançamento "${l.tipo}" de ${brl(Math.abs(l.valor))}?`, { perigo: true, ok: 'Apagar' })) && del('caixa_movimentos', l.id, 'Lançamento apagado.')}>Apagar</button> },
+          { h: '', r: (l) => l.manual && <button className="ghost small" title="Apagar lançamento" onClick={() => apagar(l)}>Apagar</button> },
         ]} />
         <p className="note">Entram sozinhos: vendas marcadas como <b>Recebido</b> (valor já sem a taxa da maquininha; parceladas, uma parcela por mês), contas marcadas como <b>pagas</b> em Compras e financeiro e o frete pago por você nas vendas. A reserva mínima muda em Configurações (caixa_reserva).</p>
       </Card>
@@ -90,6 +115,11 @@ export default function Caixa() {
           <Field label="Descrição (opcional)" span={2}><Input value={lanc.descricao} onChange={(v) => setLanc({ ...lanc, descricao: v })} /></Field>
         </div>
         <p className="note">{AJUDA[lanc.tipo]}</p>
+        {lanc.tipo === 'Retirada (salário)' && podeFin && <div className="cx-fin">
+          <label className="chk"><input type="checkbox" checked={!!lanc.fin} onChange={(e) => setLanc({ ...lanc, fin: e.target.checked })} /> Lançar também como entrada nas Finanças pessoais</label>
+          {lanc.fin && <Field label="Cai na conta"><Select value={lanc.conta} onChange={(v) => setLanc({ ...lanc, conta: v })} options={contasFin} /></Field>}
+          {lanc.fin && <p className="note" style={{ margin: 0 }}>Entra como Salário · PJ, na mesma data. Se depois você importar o extrato do banco, o Pix da PYSK substitui este lançamento, sem duplicar.</p>}
+        </div>}
         {lanc.tipo === 'Retirada (salário)' && Number(lanc.valor) > C.disponivel && <div className="alert warn">Esse valor passa do disponível ({brl(C.disponivel)}). Pode faltar dinheiro para as contas dos próximos 30 dias ou para a reserva.</div>}
         <div className="modal-foot"><button className="ghost" onClick={() => setLanc(null)}>Cancelar</button>
           <button className="primary" disabled={!(Number(lanc.valor) > 0) || !lanc.data} onClick={() => salvar(lanc)}>{CAIXA_TIPOS[lanc.tipo] < 0 ? 'Registrar saída' : 'Registrar entrada'}</button></div>

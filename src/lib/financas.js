@@ -275,6 +275,13 @@ export function prepararImportacao(lidos, { competencia, regras, existentes }) {
       const m = manuais.find((y) => !usados.has(y.id) && y.competencia === l.competencia && Math.abs(Number(y.valor) - l.valor) < 0.02)
       if (m) { usados.add(m.id); l.substitui = m.id; l.pessoa = m.pessoa || l.pessoa; if (m.categoria) { l.categoria = m.categoria; l.subcategoria = m.subcategoria; l.revisar = false } }
     }
+    // extrato da conta: o que você já lançou à mão (ex.: salário tirado no Caixa da PYSK) é trocado pelo do banco,
+    // se for o mesmo tipo e valor, com até 3 dias de diferença
+    if (!l.duplicado && !lidos.cartao) {
+      const dif = (a, b) => Math.abs((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 86400000)
+      const m = manuais.find((y) => !usados.has(y.id) && y.tipo === l.tipo && Math.abs(Number(y.valor) - l.valor) < 0.02 && dif(y.data, l.data) <= 3)
+      if (m) { usados.add(m.id); l.substitui = m.id; l.pessoa = m.pessoa || l.pessoa; if (m.categoria) { l.categoria = m.categoria; l.subcategoria = m.subcategoria; l.revisar = false } }
+    }
     return l
   })
 }
@@ -656,7 +663,7 @@ export function agendaMes(F, comp, hoje = hojeISO(), _cache) {
   }
   // 4) salário previsto (Configuração), se ainda não entrou neste mês
   const sal = n(F.config.salario_previsto)
-  const jaRecebeu = F.L.some((l) => l.data.slice(0, 7) === comp && l.tipo === 'Receita' && l.categoria === 'Salário')
+  const jaRecebeu = F.L.some((l) => l.data.slice(0, 7) === comp && l.tipo === 'Receita' && l.categoria === 'Salário' && l.subcategoria !== 'PJ')   // o que vem da PYSK (PJ) não é o salário do emprego
   if (sal > 0 && !jaRecebeu) {
     const dia = diaDoSalario(comp, F.config.salario_dia)
     const data = `${comp}-${pad(dia)}`

@@ -952,3 +952,7 @@ body.tema-escuro .vv-filtros button { border-color: #2a2824; }
 body.tema-escuro .vv-filtros button.on { background: #e7c98f; color: #141413; border-color: #e7c98f; }
 body.tema-escuro .vv-n { color: #8fd1a5; } body.tema-escuro .vv-n.pouco { color: #f3a07a; }
 @media (prefers-reduced-motion: reduce) { .vv-liq { animation: none; } .vv-item { transition: none; } }
+
+/* Caixa: retirada de salário lançada também nas Finanças */
+.cx-fin { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 12px 14px; border-radius: 12px; background: var(--goldbg); }
+body.tema-escuro .cx-fin { background: #1f1d19; }
