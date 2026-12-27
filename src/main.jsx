@@ -31,13 +31,20 @@ const Clientes = tela(() => import('./pages/Clientes.jsx'))
 const Financeiro = tela(() => import('./pages/Financeiro.jsx'))
 const Configuracoes = tela(() => import('./pages/Configuracoes.jsx'))
 
+// O app tem dois espaços: Perfumes (Maison PYSK) e Finanças pessoais, cada um com o seu Início.
 // [rota, nome, ícone, quem vê: p = PYSK, f = finanças completas, c = cartões, a = administrador]
-const NAV = [
-  ['/', 'Início', 'inicio'], ['/financas', 'Finanças pessoais', 'financas', 'f'], ['/painel', 'Painel e números', 'painel'], ['/vendas', 'Vendas', 'vendas'], ['/clientes', 'Clientes e recompra', 'clientes'],
+const NAV_PERF = [
+  ['/', 'Início', 'inicio'], ['/painel', 'Painel e números', 'painel'], ['/vendas', 'Vendas', 'vendas'], ['/clientes', 'Clientes e recompra', 'clientes'],
   ['/produtos', 'Produtos', 'produtos'], ['/estoque', 'Estoque', 'estoque'], ['/producao', 'Produção', 'producao'], ['/simulador', 'Simulador de preços', 'simulador'],
-  ['/caixa', 'Caixa e salário', 'caixa'], ['/financeiro', 'Compras e financeiro', 'financeiro'], ['/relatorios', 'Relatórios', 'relatorios'], ['/config', 'Configurações', 'config'],
-  ['/usuarios', 'Usuários', 'clientes', 'a'],
+  ['/caixa', 'Caixa e salário', 'caixa'], ['/financeiro', 'Compras e financeiro', 'financeiro'], ['/relatorios', 'Relatórios', 'relatorios'],
 ].map(([to, l, i, q = 'p']) => [to, l, i, q])
+const NAV_FIN = [
+  ['/financas/visao', 'Início', 'inicio'], ['/financas/agenda', 'Calendário', 'calendario'], ['/financas/lancamentos', 'Lançamentos', 'lista'], ['/financas/cartoes', 'Cartões', 'cartao', 'c'],
+  ['/financas/contas', 'Contas', 'conta'], ['/financas/categorias', 'Categorias', 'grade'], ['/financas/relatorios', 'Relatórios', 'relatorios'], ['/financas/fixos', 'Fixos e assinaturas', 'repete'],
+  ['/financas/terceiros', 'Terceiros', 'pessoas'], ['/financas/planejamento', 'Planejamento', 'alvo'], ['/financas/inteligencia', 'Inteligência', 'raio'],
+].map(([to, l, i, q = 'f']) => [to, l, i, q])
+const NAV_PE = [['/config', 'Configurações', 'config', 'p'], ['/usuarios', 'Usuários', 'clientes', 'a']]
+const NAV = [...NAV_PERF, ...NAV_FIN, ...NAV_PE]
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
 // enquanto uma tela é baixada (fração de segundo; só na primeira vez)
 const Carregando = () => (
@@ -51,7 +58,7 @@ function useOnline() {
   useEffect(() => { const a = () => setOn(true), b = () => setOn(false); window.addEventListener('online', a); window.addEventListener('offline', b); return () => { window.removeEventListener('online', a); window.removeEventListener('offline', b) } }, [])
   return on
 }
-const BARRA = ['/', '/vendas', '/clientes']
+const BARRA = ['/', '/vendas', '/clientes', '/financas/visao', '/financas/lancamentos', '/financas/cartoes']
 
 function Shell() {
   const { M, erro, acesso, perfil } = useStore()
@@ -73,7 +80,13 @@ function Shell() {
       <main><Suspense fallback={<Carregando />}><Routes><Route path="/financas/:aba" element={<Financas />} /><Route path="*" element={<Navigate to="/financas/cartoes" replace />} /></Routes></Suspense></main>
     </div>
   )
-  const MEU = NAV.filter((x) => pode(acesso, x[3]) || (x[3] === 'f' && acesso.cartoes))
+  const vê = (x) => pode(acesso, x[3]) || (x[3] === 'c' && acesso.fin)
+  const MEU = NAV.filter(vê)
+  const perf = NAV_PERF.filter(vê), fin = NAV_FIN.filter(vê), pe = NAV_PE.filter(vê)
+  const espaco = loc.pathname.startsWith('/financas') ? 'fin' : 'perf'
+  const doEspaco = espaco === 'fin' ? fin : perf
+  const doisEspacos = perf.length > 0 && fin.length > 0
+  const trocar = (e) => nav(e === 'fin' ? (fin[0]?.[0] || '/financas/cartoes') : '/')
   const item = ([to, l, i]) => <NavLink key={to} to={to} end={to === '/'}><span className="ic">{Ic[i]()}</span>{l}</NavLink>
   const bnav = (to, l, i) => <NavLink to={to} end={to === '/'} className="bn">{Ic[i]({ size: 22 })}<span>{l}</span></NavLink>
   const naBarra = BARRA.includes(loc.pathname)
@@ -83,7 +96,14 @@ function Shell() {
       <aside>
         <div className="brand"><Mono size={38} /><div><span className="logo">PYSK</span><span className="maison">Maison Pysklevitz</span></div></div>
         <button type="button" className="aside-busca" onClick={abrirBusca}><span className="ic">{Ic.busca({ size: 18 })}</span>Buscar<kbd>Ctrl K</kbd></button>
-        <nav>{MEU.map(item)}</nav>
+        {doisEspacos && <div className="espacos" role="group" aria-label="Espaço">
+          <button className={espaco === 'perf' ? 'on' : ''} aria-pressed={espaco === 'perf'} onClick={() => trocar('perf')}>{Ic.produtos({ size: 16 })}Perfumes</button>
+          <button className={espaco === 'fin' ? 'on' : ''} aria-pressed={espaco === 'fin'} onClick={() => trocar('fin')}>{Ic.financas({ size: 16 })}Finanças</button>
+          <span className="espacos-pilula" style={{ transform: espaco === 'fin' ? 'translateX(100%)' : 'none' }} aria-hidden="true" />
+        </div>}
+        <div className="nav-sec">{espaco === 'fin' ? 'Finanças pessoais' : 'Maison PYSK · perfumes'}</div>
+        <nav key={espaco} className="nav-espaco">{doEspaco.map(item)}</nav>
+        <nav className="nav-pe">{pe.map(item)}</nav>
         <div className="aside-foot">
           <TemaBotao className="aside-tema" comTexto />
           {MODO === 'local' ? <span className="mode local">Modo local (demonstração)</span> : <span className="mode">Conectado ao banco</span>}
@@ -103,7 +123,7 @@ function Shell() {
           <Route path="/producao" element={<Producao />} />
           <Route path="/simulador" element={<Simulador />} />
           <Route path="/caixa" element={<Caixa />} />
-          <Route path="/financas" element={<Financas />} />
+          <Route path="/financas" element={<Navigate to={acesso.fin ? '/financas/visao' : '/financas/cartoes'} replace />} />
           <Route path="/financas/:aba" element={<Financas />} />
           <Route path="/usuarios" element={acesso.admin ? <Usuarios /> : <Navigate to="/" replace />} />
           <Route path="/financeiro" element={<Financeiro />} />
@@ -114,10 +134,17 @@ function Shell() {
         </Suspense>
       </main>
       <nav className="bottom-nav" aria-label="Menu principal">
-        {bnav('/', 'Início', 'inicio')}
-        {bnav('/vendas', 'Vendas', 'vendas')}
-        <button className="fab" aria-label="Nova venda" onClick={() => nav('/vendas?nova=1')}>{Ic.mais_({ size: 26 })}</button>
-        {bnav('/clientes', 'Clientes', 'clientes')}
+        {espaco === 'fin' ? <>
+          {bnav('/financas/visao', 'Início', 'inicio')}
+          {bnav('/financas/lancamentos', 'Lançamentos', 'lista')}
+          <button className="fab" aria-label="Novo lançamento" onClick={() => nav('/financas/lancamentos?novo=1')}>{Ic.mais_({ size: 26 })}</button>
+          {bnav('/financas/cartoes', 'Cartões', 'cartao')}
+        </> : <>
+          {bnav('/', 'Início', 'inicio')}
+          {bnav('/vendas', 'Vendas', 'vendas')}
+          <button className="fab" aria-label="Nova venda" onClick={() => nav('/vendas?nova=1')}>{Ic.mais_({ size: 26 })}</button>
+          {bnav('/clientes', 'Clientes', 'clientes')}
+        </>}
         <button className={'bn' + (!naBarra ? ' active' : '')} onClick={() => setMais(true)}>{Ic.mais({ size: 22 })}<span>Mais</span></button>
       </nav>
       <Busca aberta={busca} onFechar={() => setBusca(false)} telas={MEU} />
@@ -126,7 +153,12 @@ function Shell() {
         <div className="sheet">
           <div className="sheet-head"><Mono size={28} /><b>PYSK</b><button className="ghost small" aria-label="Fechar" onClick={() => setMais(false)}>{Ic.fechar({ size: 18 })}</button></div>
           <button type="button" className="sheet-busca" onClick={abrirBusca}>{Ic.busca({ size: 18 })} Buscar ou lançar…</button>
-          <div className="sheet-grid">{MEU.filter(([to]) => !BARRA.includes(to)).map(([to, l, i]) => <NavLink key={to} to={to} className="sheet-item"><span className="ic">{Ic[i]({ size: 22 })}</span>{l}</NavLink>)}</div>
+          {doisEspacos && <div className="espacos sheet-espacos" role="group" aria-label="Espaço">
+            <button className={espaco === 'perf' ? 'on' : ''} onClick={() => trocar('perf')}>{Ic.produtos({ size: 16 })}Perfumes</button>
+            <button className={espaco === 'fin' ? 'on' : ''} onClick={() => trocar('fin')}>{Ic.financas({ size: 16 })}Finanças</button>
+            <span className="espacos-pilula" style={{ transform: espaco === 'fin' ? 'translateX(100%)' : 'none' }} aria-hidden="true" />
+          </div>}
+          <div className="sheet-grid">{[...doEspaco, ...pe].filter(([to]) => !BARRA.includes(to)).map(([to, l, i]) => <NavLink key={to} to={to} className="sheet-item"><span className="ic">{Ic[i]({ size: 22 })}</span>{l}</NavLink>)}</div>
           <div className="sheet-foot">
             <TemaBotao className="ghost small sheet-tema" comTexto />
             {MODO === 'local' ? <span className="mode local">Modo local (demonstração)</span> : <span className="mode">Conectado ao banco</span>}

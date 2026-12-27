@@ -1008,3 +1008,22 @@ body.tema-escuro .cx-fin { background: #1f1d19; }
 .fin-tabs button { flex: none; }
 .fin-top { min-width: 0; }
 .fc .fin-tabs { flex: 1 1 auto; min-width: 0; }
+
+/* ===== Dois espaços: Perfumes e Finanças, cada um com o seu menu ===== */
+.espacos { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 12px 10px 4px; padding: 3px; border-radius: 11px; background: #1d1c1a; border: 1px solid #34322d; }
+.espacos button { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; color: #a39b8b; font: 600 13px var(--sans); padding: 8px 6px; border-radius: 8px; cursor: pointer; transition: color var(--t-rapida); }
+.espacos button.on { color: #141413; }
+.espacos-pilula { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px; background: var(--gold2); transition: transform var(--t-media) var(--curva); }
+.nav-sec { font-size: 10.5px; letter-spacing: 1.3px; text-transform: uppercase; color: #8a8273; font-weight: 700; padding: 14px 22px 4px; }
+.nav-espaco { animation: tela-entra 260ms var(--curva) backwards; }
+aside .nav-pe { margin-top: 6px; padding-top: 6px; border-top: 1px solid #2a2824; }
+.sheet-espacos { margin: 0 0 14px; }
+body:not(.tema-escuro) .sheet-espacos { background: var(--card); border-color: var(--line); }
+body:not(.tema-escuro) .sheet-espacos button { color: var(--muted); }
+body:not(.tema-escuro) .sheet-espacos button.on { color: #141413; }
+/* dentro do app, as abas de Finanças viram o menu lateral (continuam só no modo "só cartões") */
+.app:not(.so-cartoes) .fin-tabs { display: none; }
+.app:not(.so-cartoes) .fc .fin-top { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .espacos-pilula { transition: none; } .nav-espaco { animation: none; } }
+aside nav.nav-espaco { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+aside nav.nav-pe { flex: 0 0 auto; overflow: visible; }

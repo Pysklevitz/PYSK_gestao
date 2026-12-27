@@ -1,6 +1,6 @@
 // Finance Control 2.0 — casca: abas, tema claro/escuro, lançamento rápido e exportação
-import React, { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useStore, useTema, TemaBotao } from '../components/ui.jsx'
 import { tabelasPlanilha } from '../lib/financas.js'
 import Dashboard from './fin/Dashboard.jsx'
@@ -24,6 +24,8 @@ export default function Financas() {
   const nav = useNavigate()
   const [tema] = useTema()
   const [novo, setNovo] = useState(false)
+  const locF = useLocation()
+  useEffect(() => { if (new URLSearchParams(locF.search).get('novo') === '1') setNovo(true) }, [locF.search])   // botão + da barra do celular
   const abas = acesso.fin ? ABAS : ABAS.filter(([k]) => k === 'cartoes')
   const pedida = ALIAS[abaUrl] || abaUrl
   const aba = abas.find(([k]) => k === pedida)?.[0] || abas[0][0]

@@ -47,9 +47,8 @@ export default function Busca({ aberta, onFechar, telas }) {
     if (acesso.fin) acoes.push({ l: 'Importar fatura ou extrato', ic: 'financas', fazer: ir('/financas/lancamentos'), k: 'importar fatura extrato ofx excel' })
     acoes.filter((a) => !termo || sem(a.l + ' ' + a.k).includes(termo)).forEach((a) => out.push({ ...a, g: 'Ações' }))
     // 3) telas
-    telas.filter(([, l]) => !termo || sem(l).includes(termo)).forEach(([to, l, i]) => out.push({ g: 'Ir para', l, ic: i, fazer: ir(to) }))
-    if (acesso.fin || acesso.cartoes) [['visao', 'Finanças · Dashboard'], ['agenda', 'Finanças · Calendário (linha do tempo)'], ['contas', 'Finanças · Contas'], ['cartoes', 'Finanças · Cartões'], ['lancamentos', 'Finanças · Lançamentos'], ['fixos', 'Finanças · Fixos e assinaturas'], ['terceiros', 'Finanças · Terceiros'], ['planejamento', 'Finanças · Planejamento']]
-      .filter(([k]) => acesso.fin || k === 'cartoes').filter(([, l]) => termo && sem(l).includes(termo)).forEach(([k, l]) => out.push({ g: 'Ir para', l, ic: 'financas', fazer: ir('/financas/' + k) }))
+    telas.filter(([to, l]) => !termo || sem(l + (to.startsWith('/financas') ? ' finanças' : ' perfumes')).includes(termo)).forEach(([to, l, i]) => out.push({ g: 'Ir para', l: to.startsWith('/financas') ? `Finanças · ${l}` : to === '/' ? 'Perfumes · Início' : l, ic: i, fazer: ir(to) }))
+    // (as telas de Finanças já vêm na lista de telas do menu)
     // 4) dados (só com 2+ letras)
     if (termo.length >= 2) {
       if (acesso.pysk && M) {
