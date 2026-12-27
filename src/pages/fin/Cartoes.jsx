@@ -3,7 +3,7 @@ import { useStore, Modal, Field, Input, Select, Table, avisar } from '../../comp
 import { salvarPorChave } from '../../lib/db.js'
 import { brl, dt, pct } from '../../lib/format.js'
 import { EU, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, datasFatura, hojeISO, gasto, natureza, ehCartao, CATEGORIAS, parcelasFuturas } from '../../lib/financas.js'
-import { reais, curto, St, corCartao, proximoId } from './comum.jsx'
+import { reais, curto, St, corCartao, proximoId, efeitoCartao } from './comum.jsx'
 import { EditLanc } from './Lancamentos.jsx'
 
 export default function Cartoes() {
@@ -51,7 +51,7 @@ export default function Cartoes() {
           const prox = fats.find((f) => f.conta === x.conta && f.comp > k)
           const d = datasFatura(x, k); const [c1, c2, c3] = corCartao(x)
           return (
-            <button key={x.id} className={'fc-cartao grande' + (x.conta === conta ? ' on' : '')} style={{ '--c1': c1, '--c2': c2, '--c3': c3 }} onClick={() => { setConta(x.conta); setComp(k) }} aria-pressed={x.conta === conta}>
+            <button key={x.id} className={'fc-cartao grande' + (x.conta === conta ? ' on' : '')} style={{ '--c1': c1, '--c2': c2, '--c3': c3 }} onClick={() => { setConta(x.conta); setComp(k) }} aria-pressed={x.conta === conta} {...efeitoCartao}>
               <div className="fc-cartao-top"><b>{x.nome}</b><span>{x.final ? `•••• ${x.final}` : ''}</span></div>
               <div className="fc-chip" />
               <div className="fc-cartao-l">Fatura aberta · {nomeMes(k)}</div>

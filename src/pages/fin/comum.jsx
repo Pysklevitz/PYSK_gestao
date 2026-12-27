@@ -53,3 +53,33 @@ export function MeiaLua({ fatias, centro, sub }) {
   )
 }
 export const PALETA = ['#E7C98F', '#B08D57', '#8A6A2F', '#D9C9A8', '#6B6459', '#3A3833']
+
+// Rosca completa (sem biblioteca): fatias [{k, v, cor}]
+export function Rosca({ fatias, tam = 176, esp = 22, centro, sub }) {
+  const tot = fatias.reduce((a, f) => a + Math.max(0, f.v), 0) || 1
+  const r = (tam - esp) / 2, C = 2 * Math.PI * r
+  let acc = 0
+  return (
+    <div className="fc-rosca" style={{ width: tam, height: tam }}>
+      <svg width={tam} height={tam} viewBox={`0 0 ${tam} ${tam}`} role="img" aria-label={fatias.map((f) => `${f.k} ${Math.round((f.v / tot) * 100)}%`).join(', ')}>
+        <circle cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke="var(--fc-trilho)" strokeWidth={esp} />
+        {fatias.map((f, i) => { const len = (Math.max(0, f.v) / tot) * C; const el = <circle key={f.k} className="fc-fatia" cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke={f.cor} strokeWidth={esp} strokeDasharray={`${Math.max(0, len - (fatias.length > 1 ? 2 : 0))} ${C}`} strokeDashoffset={-acc} transform={`rotate(-90 ${tam / 2} ${tam / 2})`} style={{ animationDelay: `${i * 70}ms` }} />; acc += len; return el })}
+      </svg>
+      {centro != null && <div className="fc-rosca-centro"><small>{sub}</small><b>{centro}</b></div>}
+    </div>
+  )
+}
+
+// Efeito dos cartões: inclina de leve e acompanha a luz pelo ponteiro (desligado com "reduzir movimento" e no toque)
+const semEfeito = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches } catch (e) { return true } }
+export const efeitoCartao = {
+  onPointerMove: (e) => {
+    if (semEfeito()) return
+    const el = e.currentTarget, b = el.getBoundingClientRect()
+    const x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height
+    el.style.setProperty('--gx', (x * 100).toFixed(1) + '%'); el.style.setProperty('--gy', (y * 100).toFixed(1) + '%')
+    el.style.setProperty('--ry', ((x - 0.5) * 7).toFixed(2) + 'deg'); el.style.setProperty('--rx', ((0.5 - y) * 6).toFixed(2) + 'deg')
+    el.classList.add('luz')
+  },
+  onPointerLeave: (e) => { const el = e.currentTarget; el.classList.remove('luz'); el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg') },
+}

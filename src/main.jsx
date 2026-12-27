@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import './styles.css'
 import { StoreProvider, useStore, Loading, TemaBotao, aplicarTema, lerTema } from './components/ui.jsx'
@@ -43,6 +44,14 @@ const NAV_FIN = [
   ['/financas/contas', 'Contas', 'conta'], ['/financas/categorias', 'Categorias', 'grade'], ['/financas/relatorios', 'Relatórios', 'relatorios'], ['/financas/fixos', 'Fixos e assinaturas', 'repete'],
   ['/financas/terceiros', 'Terceiros', 'pessoas'], ['/financas/planejamento', 'Planejamento', 'alvo'], ['/financas/inteligencia', 'Inteligência', 'raio'],
 ].map(([to, l, i, q = 'f']) => [to, l, i, q])
+// Transição suave entre telas (View Transitions). Sem suporte no navegador ou com "reduzir movimento": troca direto.
+const vtOk = () => { try { return !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches } catch (e) { return false } }
+function transicao(mudar) {
+  if (!vtOk()) return mudar()
+  const html = document.documentElement
+  html.classList.add('vt')
+  try { document.startViewTransition(() => flushSync(mudar)).finished.finally(() => html.classList.remove('vt')) } catch (e) { html.classList.remove('vt'); mudar() }
+}
 const NAV_PE = [['/config', 'Configurações', 'config', 'p'], ['/usuarios', 'Usuários', 'clientes', 'a']]
 const NAV = [...NAV_PERF, ...NAV_FIN, ...NAV_PE]
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
@@ -86,9 +95,10 @@ function Shell() {
   const espaco = loc.pathname.startsWith('/financas') ? 'fin' : 'perf'
   const doEspaco = espaco === 'fin' ? fin : perf
   const doisEspacos = perf.length > 0 && fin.length > 0
-  const trocar = (e) => nav(e === 'fin' ? (fin[0]?.[0] || '/financas/cartoes') : '/')
-  const item = ([to, l, i]) => <NavLink key={to} to={to} end={to === '/'}><span className="ic">{Ic[i]()}</span>{l}</NavLink>
-  const bnav = (to, l, i) => <NavLink to={to} end={to === '/'} className="bn">{Ic[i]({ size: 22 })}<span>{l}</span></NavLink>
+  const trocar = (e) => transicao(() => nav(e === 'fin' ? (fin[0]?.[0] || '/financas/cartoes') : '/'))
+  const ir = (to) => (e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !vtOk()) return; e.preventDefault(); transicao(() => nav(to)) }
+  const item = ([to, l, i]) => <NavLink key={to} to={to} end={to === '/'} onClick={ir(to)}><span className="ic">{Ic[i]()}</span>{l}</NavLink>
+  const bnav = (to, l, i) => <NavLink to={to} end={to === '/'} className="bn" onClick={ir(to)}>{Ic[i]({ size: 22 })}<span>{l}</span></NavLink>
   const naBarra = BARRA.includes(loc.pathname)
   return (
     <div className="app">
@@ -158,7 +168,7 @@ function Shell() {
             <button className={espaco === 'fin' ? 'on' : ''} onClick={() => trocar('fin')}>{Ic.financas({ size: 16 })}Finanças</button>
             <span className="espacos-pilula" style={{ transform: espaco === 'fin' ? 'translateX(100%)' : 'none' }} aria-hidden="true" />
           </div>}
-          <div className="sheet-grid">{[...doEspaco, ...pe].filter(([to]) => !BARRA.includes(to)).map(([to, l, i]) => <NavLink key={to} to={to} className="sheet-item"><span className="ic">{Ic[i]({ size: 22 })}</span>{l}</NavLink>)}</div>
+          <div className="sheet-grid">{[...doEspaco, ...pe].filter(([to]) => !BARRA.includes(to)).map(([to, l, i]) => <NavLink key={to} to={to} className="sheet-item" onClick={ir(to)}><span className="ic">{Ic[i]({ size: 22 })}</span>{l}</NavLink>)}</div>
           <div className="sheet-foot">
             <TemaBotao className="ghost small sheet-tema" comTexto />
             {MODO === 'local' ? <span className="mode local">Modo local (demonstração)</span> : <span className="mode">Conectado ao banco</span>}
