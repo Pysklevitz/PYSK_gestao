@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
+import { NAV, NAV_PERF, NAV_FIN, NAV_PE } from './telas.js'
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import './styles.css'
 import { StoreProvider, useStore, Loading, TemaBotao, aplicarTema, lerTema } from './components/ui.jsx'
@@ -32,18 +33,6 @@ const Clientes = tela(() => import('./pages/Clientes.jsx'))
 const Financeiro = tela(() => import('./pages/Financeiro.jsx'))
 const Configuracoes = tela(() => import('./pages/Configuracoes.jsx'))
 
-// O app tem dois espaços: Perfumes (Maison PYSK) e Finanças pessoais, cada um com o seu Início.
-// [rota, nome, ícone, quem vê: p = PYSK, f = finanças completas, c = cartões, a = administrador]
-const NAV_PERF = [
-  ['/', 'Início', 'inicio'], ['/painel', 'Painel e números', 'painel'], ['/vendas', 'Vendas', 'vendas'], ['/clientes', 'Clientes e recompra', 'clientes'],
-  ['/produtos', 'Produtos', 'produtos'], ['/estoque', 'Estoque', 'estoque'], ['/producao', 'Produção', 'producao'], ['/simulador', 'Simulador de preços', 'simulador'],
-  ['/caixa', 'Caixa e salário', 'caixa'], ['/financeiro', 'Compras e financeiro', 'financeiro'], ['/relatorios', 'Relatórios', 'relatorios'],
-].map(([to, l, i, q = 'p']) => [to, l, i, q])
-const NAV_FIN = [
-  ['/financas/visao', 'Início', 'inicio'], ['/financas/agenda', 'Calendário', 'calendario'], ['/financas/lancamentos', 'Lançamentos', 'lista'], ['/financas/cartoes', 'Cartões', 'cartao', 'c'],
-  ['/financas/contas', 'Contas', 'conta'], ['/financas/categorias', 'Categorias', 'grade'], ['/financas/relatorios', 'Relatórios', 'relatorios'], ['/financas/fixos', 'Fixos e assinaturas', 'repete'],
-  ['/financas/terceiros', 'Terceiros', 'pessoas'], ['/financas/planejamento', 'Planejamento', 'alvo'], ['/financas/inteligencia', 'Inteligência', 'raio'],
-].map(([to, l, i, q = 'f']) => [to, l, i, q])
 // Transição suave entre telas (View Transitions). Sem suporte no navegador ou com "reduzir movimento": troca direto.
 const vtOk = () => { try { return !!document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches } catch (e) { return false } }
 function transicao(mudar) {
@@ -52,8 +41,7 @@ function transicao(mudar) {
   html.classList.add('vt')
   try { document.startViewTransition(() => flushSync(mudar)).finished.finally(() => html.classList.remove('vt')) } catch (e) { html.classList.remove('vt'); mudar() }
 }
-const NAV_PE = [['/config', 'Configurações', 'config', 'p'], ['/usuarios', 'Usuários', 'clientes', 'a']]
-const NAV = [...NAV_PERF, ...NAV_FIN, ...NAV_PE]
+
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
 // enquanto uma tela é baixada (fração de segundo; só na primeira vez)
 const Carregando = () => (
@@ -89,16 +77,19 @@ function Shell() {
       <main><Suspense fallback={<Carregando />}><Routes><Route path="/financas/:aba" element={<Financas />} /><Route path="*" element={<Navigate to="/financas/cartoes" replace />} /></Routes></Suspense></main>
     </div>
   )
-  const vê = (x) => pode(acesso, x[3]) || (x[3] === 'c' && acesso.fin)
+  const escolhidas = Array.isArray(perfil?.telas) && perfil.telas.length ? new Set(perfil.telas) : null   // telas escolhidas para esta pessoa (vazio = todas do grupo)
+  const vê = (x) => (pode(acesso, x[3]) || (x[3] === 'c' && acesso.fin)) && (!escolhidas || escolhidas.has(x[0]))
   const MEU = NAV.filter(vê)
   const perf = NAV_PERF.filter(vê), fin = NAV_FIN.filter(vê), pe = NAV_PE.filter(vê)
   const espaco = loc.pathname.startsWith('/financas') ? 'fin' : 'perf'
   const doEspaco = espaco === 'fin' ? fin : perf
   const doisEspacos = perf.length > 0 && fin.length > 0
-  const trocar = (e) => transicao(() => nav(e === 'fin' ? (fin[0]?.[0] || '/financas/cartoes') : '/'))
+  const trocar = (e) => transicao(() => nav(e === 'fin' ? (fin[0]?.[0] || '/financas/cartoes') : (perf[0]?.[0] || '/')))
+  const tem = (to) => MEU.some((x) => x[0] === to)
+  const bloqueada = NAV.some((x) => x[0] === loc.pathname) && !tem(loc.pathname) && MEU.length > 0   // tela não liberada para esta pessoa
   const ir = (to) => (e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !vtOk()) return; e.preventDefault(); transicao(() => nav(to)) }
   const item = ([to, l, i]) => <NavLink key={to} to={to} end={to === '/'} onClick={ir(to)}><span className="ic">{Ic[i]()}</span>{l}</NavLink>
-  const bnav = (to, l, i) => <NavLink to={to} end={to === '/'} className="bn" onClick={ir(to)}>{Ic[i]({ size: 22 })}<span>{l}</span></NavLink>
+  const bnav = (to, l, i) => !tem(to) ? null : <NavLink to={to} end={to === '/'} className="bn" onClick={ir(to)}>{Ic[i]({ size: 22 })}<span>{l}</span></NavLink>
   const naBarra = BARRA.includes(loc.pathname)
   return (
     <div className="app">
@@ -123,7 +114,7 @@ function Shell() {
       <main id="conteudo" tabIndex={-1}>
         <Suspense fallback={<Carregando />}>
         <div className="tela-anim" key={loc.pathname}>
-        <Routes>
+        {bloqueada ? <Navigate to={MEU[0][0]} replace /> : <Routes>
           <Route path="/" element={<Hoje />} />
           <Route path="/painel" element={<Dashboard />} />
           <Route path="/vendas" element={<Vendas />} />
@@ -139,7 +130,7 @@ function Shell() {
           <Route path="/financeiro" element={<Financeiro />} />
           <Route path="/relatorios" element={<Relatorios />} />
           <Route path="/config" element={<Configuracoes />} />
-        </Routes>
+        </Routes>}
         </div>
         </Suspense>
       </main>
@@ -147,12 +138,12 @@ function Shell() {
         {espaco === 'fin' ? <>
           {bnav('/financas/visao', 'Início', 'inicio')}
           {bnav('/financas/lancamentos', 'Lançamentos', 'lista')}
-          <button className="fab" aria-label="Novo lançamento" onClick={() => nav('/financas/lancamentos?novo=1')}>{Ic.mais_({ size: 26 })}</button>
+          {tem('/financas/lancamentos') && <button className="fab" aria-label="Novo lançamento" onClick={() => nav('/financas/lancamentos?novo=1')}>{Ic.mais_({ size: 26 })}</button>}
           {bnav('/financas/cartoes', 'Cartões', 'cartao')}
         </> : <>
           {bnav('/', 'Início', 'inicio')}
           {bnav('/vendas', 'Vendas', 'vendas')}
-          <button className="fab" aria-label="Nova venda" onClick={() => nav('/vendas?nova=1')}>{Ic.mais_({ size: 26 })}</button>
+          {tem('/vendas') && acesso.pyskEdita && <button className="fab" aria-label="Nova venda" onClick={() => nav('/vendas?nova=1')}>{Ic.mais_({ size: 26 })}</button>}
           {bnav('/clientes', 'Clientes', 'clientes')}
         </>}
         <button className={'bn' + (!naBarra ? ' active' : '')} onClick={() => setMais(true)}>{Ic.mais({ size: 22 })}<span>Mais</span></button>

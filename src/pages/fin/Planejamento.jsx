@@ -4,6 +4,7 @@ import { inserir, atualizar, proximoId, salvarPorChave } from '../../lib/db.js'
 import { brl, pct, dt } from '../../lib/format.js'
 import { valorRecorrente, EU, CONTAS, CATEGORIAS, nomeMes, nomeMesLongo, projecao, progressoMetas, faturasCartao, gerarParcelas, hojeISO, cartaoDaConta, tetoCartao, historicoTeto, faturaAberta, somaMes } from '../../lib/financas.js'
 import { reais, curto, Barras } from './comum.jsx'
+import { SalarioPrevisto } from './Salario.jsx'
 
 export default function Planejamento() {
   const { F, run, acesso } = useStore()
@@ -25,7 +26,8 @@ export default function Planejamento() {
       <section className="fc-card">
         <div className="fc-card-h"><h2>Próximos 6 meses</h2>
           <div className="fc-chips">{['otimista', 'base', 'pessimista'].map((k) => <button key={k} className={cen === k ? 'on' : ''} onClick={() => setCen(k)}>{k[0].toUpperCase() + k.slice(1)}</button>)}</div></div>
-        <small className="muted">Receita = salário previsto ({reais(Number(F.config.salario_previsto) || 0)}). Gastos do dia a dia = média dos seus últimos 6 meses (sem parcelas, moradia, fixos e assinaturas){cen === 'otimista' ? ' − 10%' : cen === 'pessimista' ? ' + 15%' : ''}. Terceiros não entram.</small>
+        <SalarioPrevisto />
+        <small className="muted">Receita = salário previsto de cada mês. Gastos do dia a dia = média dos seus últimos 6 meses (sem parcelas, moradia, fixos e assinaturas){cen === 'otimista' ? ' − 10%' : cen === 'pessimista' ? ' + 15%' : ''}. Terceiros não entram.</small>
         <Table keyField="comp" rows={P} cols={[
           { h: 'Mês', r: (p) => <b>{nomeMesLongo(p.comp)}</b> }, { h: 'Receita', r: (p) => brl(p.receita), n: 1 }, { h: 'Moradia', r: (p) => brl(p.moradia), n: 1 },
           { h: 'Parcelas já feitas', r: (p) => brl(p.parcelas), n: 1 }, { h: 'Fixos e assinaturas', r: (p) => brl(p.fixos), n: 1 }, { h: 'Dia a dia (prev.)', r: (p) => brl(p.variaveis), n: 1 }, { h: 'Sobra', r: (p) => <b className={p.sobra < 1000 ? 'bad' : 'pos'}>{brl(p.sobra)}</b>, n: 1 },

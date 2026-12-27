@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, Select, Num } from '../../components/ui.jsx'
 import { salvarPorChave } from '../../lib/db.js'
+import { SalarioPrevisto } from './Salario.jsx'
 import { brl } from '../../lib/format.js'
 import { agendaMes, hojeISO, somaMes, nomeMesLongo, faturasCartao, previsoesRecorrentes, diaDoSalario } from '../../lib/financas.js'
 
@@ -102,7 +103,8 @@ export default function Agenda() {
               </select>
             </label>
             <small className="muted">Neste mês: dia {diaDoSalario(comp, F.config.salario_dia)}{salDia === 'ultimo_util' ? ' (segunda a sexta; feriados não são considerados). Se antecipar, é só lançar o salário que a previsão some.' : ''}</small>
-            <small className="muted">Valor: {brl(Number(F.config.salario_previsto) || 0)} (Planejamento). Entra só enquanto o salário do mês não for lançado.</small>
+            <SalarioPrevisto comp={comp} />
+            <small className="muted">Entra só enquanto o salário do mês não for lançado.</small>
           </div>
           <p className="agenda-nota">Entra no saldo: o saldo de hoje das contas, lançamentos futuros nelas, vencimento das faturas, fixos que saem da conta e o salário previsto. Gastos do dia a dia no Pix ou débito ainda não lançados não entram.</p>
         </section>

@@ -161,6 +161,9 @@ export function pessoasDevedoras(L, desde = DIVIDAS_DESDE) {
 // O valor pode mudar a partir de um mês: histórico em fin_config "teto_cartao_hist" = [{ desde: 'AAAA-MM', valor }].
 // Meses antes da primeira mudança usam o valor da meta "Teto do cartão".
 export function historicoTeto(F) { try { return (JSON.parse(F.config.teto_cartao_hist || '[]') || []).filter((h) => h && h.desde && Number(h.valor) > 0).sort((a, b) => a.desde.localeCompare(b.desde)) } catch (e) { return [] } }
+// Salário previsto com histórico: [{desde:'AAAA-MM', valor}] — o valor novo vale a partir do mês escolhido
+export function historicoSalario(F) { try { return (JSON.parse(F.config.salario_hist || '[]') || []).filter((h) => h && h.desde && Number(h.valor) > 0).sort((a, b) => a.desde.localeCompare(b.desde)) } catch (e) { return [] } }
+export function salarioPrevisto(F, comp) { const h = historicoSalario(F).filter((x) => x.desde <= comp).pop(); return h ? Number(h.valor) : n(F.config.salario_previsto) }
 export function tetoCartao(F, comp) {
   const base = F.metas.find((m) => m.tipo === 'teto_cartao' && m.ativa !== false)
   const h = historicoTeto(F).filter((x) => x.desde <= comp).pop()
@@ -494,7 +497,6 @@ export function recorrentesDetectados(F, hoje = hojeISO()) {
 
 // ---------- Planejamento: próximos meses ----------
 export function projecao(F, meses = 6, fator = 1, hoje = hojeISO()) {
-  const sal = n(F.config.salario_previsto)
   const fechados = F.comps.filter((c) => c < hoje.slice(0, 7)).slice(-6)
   const ehFixo = (l) => F.recorrentes.some((r) => ligadoA(r, l))
   // gasto do dia a dia: média dos seus gastos dos últimos 6 meses, sem parcelas, sem moradia e sem os fixos/assinaturas cadastrados
@@ -511,6 +513,7 @@ export function projecao(F, meses = 6, fator = 1, hoje = hojeISO()) {
     const fixos = R.reduce((a, r) => { const m = r.meses.find((x) => x.comp === comp); return a + (m && m.estado !== 'cancelado' && m.estado !== 'antes' && (r.pessoa || EU) === EU ? m.valor : 0) }, 0)
     const jaLancado = F.L.filter((l) => l.competencia === comp && natureza(l) === 'pessoal' && !l.parcela && l.categoria !== 'Moradia' && !ehFixo(l)).reduce((s, l) => s + gasto(l), 0)
     const variaveis = Math.max(dia * fator, jaLancado)
+    const sal = salarioPrevisto(F, comp)
     const sobra = sal - moradia - parcelas - fixos - variaveis
     const fatura = fats.filter((f) => f.comp === comp).reduce((a, f) => a + f.total, 0)
     return { comp, receita: sal, moradia, parcelas, fixos, variaveis, sobra, fatura }
@@ -709,7 +712,7 @@ export function agendaMes(F, comp, hoje = hojeISO(), _cache) {
     D[dia - 1].eventos.push({ t: it.descricao, v: -Math.abs(it.valor), tipo: 'sai', previsto: true, semDia: !it.dia, conta_saldo: futuro(data) })
   }
   // 4) salário previsto (Configuração), se ainda não entrou neste mês
-  const sal = n(F.config.salario_previsto)
+  const sal = salarioPrevisto(F, comp)
   const jaRecebeu = F.L.some((l) => l.data.slice(0, 7) === comp && l.tipo === 'Receita' && l.categoria === 'Salário' && l.subcategoria !== 'PJ')   // o que vem da PYSK (PJ) não é o salário do emprego
   if (sal > 0 && !jaRecebeu) {
     const dia = diaDoSalario(comp, F.config.salario_dia)

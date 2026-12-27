@@ -199,3 +199,11 @@ t('Sem saldo informado: avisa (temSaldo falso)', agendaMes(FT2, '2027-01', '2027
 
 console.log(`\n${ok} OK, ${falhas} falha(s)`)
 if (falhas) process.exit(1)
+
+// ---- Salário previsto com histórico (vale a partir de) ----
+{
+  const { salarioPrevisto: sp } = await import('../src/lib/financas.js')
+  const Fs = { config: { salario_previsto: '11100', salario_hist: JSON.stringify([{ desde: '0000-00', valor: 11100 }, { desde: '2026-12', valor: 9800 }, { desde: '2027-01', valor: 11100 }]) } }
+  const ok = sp(Fs, '2026-11') === 11100 && sp(Fs, '2026-12') === 9800 && sp(Fs, '2027-01') === 11100 && sp(Fs, '2027-05') === 11100 && sp({ config: { salario_previsto: '5000' } }, '2027-01') === 5000
+  console.log(ok ? 'OK  salário previsto respeita o mês de início de cada valor' : 'FALHA salário previsto com histórico'); if (!ok) process.exitCode = 1
+}

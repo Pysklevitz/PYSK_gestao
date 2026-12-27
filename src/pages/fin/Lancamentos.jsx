@@ -32,6 +32,7 @@ export default function Lancamentos({ onNovo }) {
   const [maisFiltros, setMaisFiltros] = useState(false)
   const [sel, setSel] = useState(() => new Set())
   const ultimoSel = useRef(null)
+  const arqRef = useRef(null)
   const [massa, setMassa] = useState({ categoria: '', subcategoria: '', pessoa: '' })
   const hoje = hojeISO()
   const loc = useLocation()
@@ -109,7 +110,8 @@ export default function Lancamentos({ onNovo }) {
         <div><div className="fc-eyebrow">Tudo o que entrou e saiu</div><h1>{lixo ? 'Lixeira' : 'Lançamentos'}</h1></div>
         <div className="fc-acoes">
           {acessoFin && nRevisar > 0 && <button className="secondary rev-abrir" onClick={() => setRevisao(true)}>Revisão rápida <span className="rev-n">{int(nRevisar)}</span></button>}
-          <label className="secondary btn-file">Importar arquivo<input type="file" accept=".ofx,.xlsx,.xls,.csv" onChange={(e) => e.target.files[0] && lerArquivo(e.target.files[0])} /></label>
+          <button className="secondary" onClick={() => arqRef.current?.click()}>Importar arquivo</button>
+          <input ref={arqRef} type="file" hidden accept=".ofx,.xlsx,.xls,.csv" onChange={(e) => { const f0 = e.target.files[0]; e.target.value = ''; if (f0) lerArquivo(f0) }} />
           <button className="primary" onClick={onNovo}>+ Lançamento</button>
         </div>
       </div>
@@ -121,9 +123,11 @@ export default function Lancamentos({ onNovo }) {
         <label className="lc-busca"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Buscar descrição ou categoria" aria-label="Buscar" />
           {f.texto && <button className="lc-x" aria-label="Limpar busca" onClick={() => setF({ ...f, texto: '' })}>×</button>}</label>
+        <div className="lc-contas">
         {[...new Set([...F.cartoes.filter((c) => c.ativo !== false).map((c) => c.conta), ...F.L.map((l) => l.conta)])].filter(Boolean).slice(0, 6).map((c) => (
           <button key={c} className={'lc-chip' + (f.conta === c ? ' on' : '')} aria-pressed={f.conta === c} onClick={() => setF({ ...f, conta: f.conta === c ? '' : c })}>{c.replace(' – ', ' ')}</button>))}
         <button className={'lc-chip' + (maisFiltros ? ' on' : '')} aria-expanded={maisFiltros} onClick={() => setMaisFiltros(!maisFiltros)}>Mais filtros{['comp', 'tipo', 'categoria', 'pessoa', 'natureza'].filter((k) => f[k]).length ? ` · ${['comp', 'tipo', 'categoria', 'pessoa', 'natureza'].filter((k) => f[k]).length}` : ''}</button>
+        </div>
       </div>
       {maisFiltros && <div className="fc-filtros lc-mais">
         <Field label="Mês (competência)"><Select value={f.comp} onChange={(v) => setF({ ...f, comp: v || '' })} options={[{ v: '', l: 'Todos' }, ...comps.map((c) => ({ v: c, l: nomeMesLongo(c) }))]} /></Field>
