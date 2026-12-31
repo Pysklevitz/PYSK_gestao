@@ -115,3 +115,40 @@ export function useArrasto({ dir, esq, limite = 84 }) {
     onClickCapture: (e) => { if (arrastou.current) { arrastou.current = false; e.preventDefault(); e.stopPropagation() } },
   }
 }
+
+// ---------- Controle deslizante com balão (o balão inclina conforme a velocidade do arrasto) ----------
+export function Deslizador({ rotulo, valor, min, max, passo = 1, mostra, onChange }) {
+  const [tilt, setTilt] = useState(0)
+  const ant = useRef(valor), t = useRef(null)
+  useEffect(() => () => clearTimeout(t.current), [])
+  const v = Math.min(max, Math.max(min, Number(valor) || 0))
+  const p = max > min ? (v - min) / (max - min) : 0
+  const mudar = (e) => {
+    const n = Number(e.target.value), vel = (n - ant.current) / (max - min || 1); ant.current = n
+    if (!menosMov()) { setTilt(Math.max(-16, Math.min(16, -vel * 260))); clearTimeout(t.current); t.current = setTimeout(() => setTilt(0), 90) }
+    onChange(n)
+  }
+  return (
+    <label className="desl" style={{ '--p': p, '--tilt': tilt + 'deg' }}>
+      <span className="desl-rot">{rotulo}</span>
+      <span className="desl-trilho"><output className="desl-balao" aria-hidden="true">{mostra}</output>
+        <input type="range" min={min} max={max} step={passo} value={v} onChange={mudar} aria-valuetext={String(mostra)} /></span>
+    </label>
+  )
+}
+
+// ---------- Saída suave: quando o esqueleto (ou a tela de carregar) some, uma cópia dele se desfaz por cima do conteúdo ----------
+export function SaidaSuave({ children }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    return () => {
+      if (!el || menosMov()) return
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return
+      const c = el.cloneNode(true); c.className = 'saida-suave'; c.setAttribute('aria-hidden', 'true'); c.removeAttribute('role')
+      Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' })
+      document.body.appendChild(c); setTimeout(() => c.remove(), 340)
+    }
+  }, [])
+  return <div ref={ref}>{children}</div>
+}

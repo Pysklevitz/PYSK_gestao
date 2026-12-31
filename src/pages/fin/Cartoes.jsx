@@ -3,7 +3,9 @@ import { useStore, Modal, Field, Input, Select, Table, avisar } from '../../comp
 import { salvarPorChave } from '../../lib/db.js'
 import { brl, dt, pct } from '../../lib/format.js'
 import { EU, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, datasFatura, hojeISO, gasto, natureza, ehCartao, CATEGORIAS, parcelasFuturas } from '../../lib/financas.js'
-import { reais, curto, St, corCartao, estiloCartao, proximoId, efeitoCartao } from './comum.jsx'
+import { reais, curto, St, corCartao, proximoId } from './comum.jsx'
+import CartaoGrande from './CartaoGrande.jsx'
+import { vibrar } from '../../components/gestos.jsx'
 import { EditLanc } from './Lancamentos.jsx'
 
 export default function Cartoes() {
@@ -28,8 +30,9 @@ export default function Cartoes() {
   const pessoas = [...new Set(F.L.filter((l) => l.conta === conta && l.competencia === comp).map((l) => l.pessoa || EU))]
   const comps = [...new Set([...doCartao.map((f) => f.comp), aberta])].sort()
   const naoPagas = doCartao.filter((f) => !['Paga'].includes(f.status) && f.comp >= (aberta || '')).reduce((a, f) => a + f.total, 0)
+  const [bateu, setBateu] = useState('')   // fatura que acabou de ser paga: o carimbo "bate"
   const marcar = (status) => run(() => salvarPorChave('fin_faturas', { id: `${conta}|${comp}`, conta, competencia: comp, status, pago_em: status === 'Paga' ? hoje : null, valor_pago: status === 'Paga' ? Math.round(fat.total * 100) / 100 : null, obs: 'Marcado no app' }),
-    status === 'Paga' ? 'Fatura marcada como paga. (Pagamento de fatura não entra como despesa.)' : 'Status da fatura atualizado.')
+    status === 'Paga' ? 'Fatura marcada como paga. (Pagamento de fatura não entra como despesa.)' : 'Status da fatura atualizado.').then((ok) => { if (ok && status === 'Paga') { setBateu(`${conta}|${comp}`); setTimeout(() => vibrar(30), 200) } })
   const i = comps.indexOf(comp)
   const etapas = [
     { n: 1, t: 'Compras', d: fat.inicio ? `${dt(fat.inicio).slice(0, 5)} a ${dt(somaDia(fat.fechamento, -1)).slice(0, 5)}` : '—', feito: true },
@@ -51,24 +54,18 @@ export default function Cartoes() {
           const prox = fats.find((f) => f.conta === x.conta && f.comp > k)
           const d = datasFatura(x, k)
           return (
-            <button key={x.id} className={'fc-cartao grande' + (x.conta === conta ? ' on' : '')} style={estiloCartao(x)} onClick={() => { setConta(x.conta); setComp(k) }} aria-pressed={x.conta === conta} {...efeitoCartao}>
-              <div className="fc-cartao-top"><b>{x.nome}</b><span>{x.final ? `•••• ${x.final}` : ''}</span></div>
-              <div className="fc-chip" />
-              <div className="fc-cartao-l">Fatura aberta · {nomeMes(k)}</div>
-              <div className="fc-cartao-v">{reais(fa?.total || 0)}</div>
-              <div className="fc-cartao-info"><span>Fecha <b>{dt(d.fechamento).slice(0, 5)}</b></span><span>Vence <b>{dt(d.vencimento).slice(0, 5)}</b></span><span>Próxima já tem <b>{reais(prox?.total || 0)}</b></span></div>
-              {x.limite > 0 && <div className="fc-cartao-barra"><i style={{ width: Math.min(100, (usado / x.limite) * 100) + '%' }} /><small>Limite usado {reais(usado)} de {reais(x.limite)} ({pct(usado / x.limite, 0)})</small></div>}
-            </button>
+            <CartaoGrande key={x.id} x={x} k={k} fa={fa} prox={prox} usado={usado} datas={d} on={x.conta === conta} onEscolher={() => { setConta(x.conta); setComp(k) }} />
           )
         })}
       </div>
 
-      <section className="fc-card">
+      <section className="fc-card fc-ciclo">
         <div className="fc-card-h"><h2>Ciclo da fatura · {c?.nome} · {nomeMesLongo(comp)}</h2><St s={fat.status} /></div>
         <small className="muted">Compra no dia do fechamento (dia {c?.dia_fechamento}): {c?.compra_no_fechamento === 'atual' ? 'entra na fatura atual' : 'vai para a fatura seguinte'}. A competência é o mês da fatura, não o da compra.</small>
         <div className="fc-linha">{etapas.map((e) => <div key={e.n} className={'fc-etapa' + (e.feito ? ' feito' : '')}><span>{e.n}</span><b>{e.t}</b><small>{e.d}</small></div>)}</div>
         <div className="fc-fat-resumo">
           <div><small>Total</small><b>{brl(fat.total)}</b></div><div><small>Seu</small><b>{brl(fat.seu)}</b></div><div><small>De terceiros</small><b>{brl(fat.terceiros)}</b></div>
+          {fat.status === 'Paga' && <div className={'carimbo' + (bateu === `${conta}|${comp}` ? ' bate' : '')} key={`${conta}|${comp}`} aria-hidden="true"><b>PAGA</b>{fat.pagoEm && <small>{dt(fat.pagoEm)}</small>}</div>}
           {acesso.fin && <div className="fc-fat-acao">{fat.status === 'Paga' ? <button className="ghost small" onClick={() => marcar('Fechada')}>Desfazer pagamento</button> : <button className="primary small" onClick={() => marcar('Paga')} disabled={!F.tem2} title={F.tem2 ? '' : 'Rode a migração 2.0 para registrar pagamentos'}>Marcar como paga</button>}</div>}
         </div>
       </section>

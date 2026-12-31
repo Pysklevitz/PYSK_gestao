@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore, Num } from '../components/ui.jsx'
 import Stories from '../components/Stories.jsx'
+import Frasco from '../components/Frasco.jsx'
 import { Ic, Mono } from '../components/icons.jsx'
 import { today, recompra, caixa } from '../lib/calc.js'
 import { faturasCartao, faturaAberta, hojeISO, nomeMes, tetoCartao } from '../lib/financas.js'
@@ -111,13 +112,18 @@ export default function Hoje() {
       </header>
       <section className="hoje-kpis" aria-label="Resumo do mês">
         <div><span className="l">Vendas · {MESES[agora.getMonth()].slice(0, 3)}</span><strong><Num>{int(d.n)}</Num></strong><span className="s ok">{d.novos ? `+${d.novos} na semana` : 'nenhuma na semana'}</span></div>
-        <div><span className="l">Faturado no mês</span><strong><Num>{brlCurto(d.fat)}</Num></strong><span className="s">{meta ? `${pct(d.fat / meta, 0)} da meta` : 'sem meta definida'}</span>{meta > 0 && <span className="hk-barra"><i style={{ width: Math.min(100, (d.fat / meta) * 100) + '%' }} /></span>}</div>
+        <div><span className="l">Faturado no mês</span><strong><Num>{brlCurto(d.fat)}</Num></strong><span className="s">{meta ? `${pct(d.fat / meta, 0)} da meta` : 'sem meta definida'}</span></div>
         <div><span className="l">Lucro do mês</span><strong><Num>{brlCurto(d.lucro)}</Num></strong><span className="s">margem {pct(d.fat ? d.lucro / d.fat : 0, 0)}</span></div>
         <div><span className="l">A receber</span><strong><Num>{brlCurto(d.receber)}</Num></strong><span className={'s' + (d.pendN ? ' warn' : '')}>{d.pendN ? `${d.pendN} pendente(s)` : 'tudo recebido'}</span></div>
       </section>
 
       <div className="hoje-corpo">
         <div className="hoje-col">
+          {meta > 0 && <Link to="/painel" className="hj-card hj-link hj-meta">
+            <Frasco valor={d.fat} meta={meta} tam={86} />
+            <span className="hj-meta-t"><span className="hj-l">Meta de {MESES[agora.getMonth()]}</span><b className="hj-v">{brl(d.fat)}</b>
+              <small>{d.fat >= meta ? `Meta de ${brl(meta)} batida. ${d.fat > meta ? `Passou ${brl(d.fat - meta)}.` : ''}` : `Faltam ${brl(meta - d.fat)} para encher o frasco (${brl(meta)}).`}</small></span>
+          </Link>}
           <section className="hoje-lista">
             <div className="hoje-lista-head"><h2>Para hoje</h2><span>{d.tarefas.length ? `${d.tarefas.length} pendência${d.tarefas.length > 1 ? 's' : ''}` : ''}</span></div>
             {d.tarefas.length === 0 && <div className="tarefa vazia">Tudo em dia por aqui. Bom momento para postar no Instagram ou chamar um cliente antigo.</div>}

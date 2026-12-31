@@ -5,6 +5,7 @@ import { useStore, useTema, TemaBotao, Field, Input, Select, LISTAS, Table, Num 
 import { kpis, fluxoMensal, today, recompra } from '../lib/calc.js'
 import { brl, pct, int, mx, dt } from '../lib/format.js'
 import { Barras, MeiaLua, curto, reais } from './fin/comum.jsx'
+import Frasco from '../components/Frasco.jsx'
 
 const addDias = (iso, k) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10) }
 const PERIODOS = [['mes', 'Este mês'], ['90', '90 dias'], ['ano', 'Este ano'], ['tudo', 'Desde o início'], ['custom', 'Escolher datas']]
@@ -126,7 +127,7 @@ export default function Painel() {
           <section className="fc-card fc-meta">
             <div className="fc-card-h"><h2>Meta de {new Date(hoje + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long' })}</h2>{meta > 0 && <span className={'fc-st ' + (D.projecao >= meta ? 'ok' : 'warn')}>{D.projecao >= meta ? 'no ritmo' : 'abaixo do ritmo'}</span>}</div>
             {meta > 0 ? <>
-              <MeiaLua fatias={[{ v: Math.min(D.vendasMes, meta), cor: '#E7C98F' }, { v: Math.max(0, meta - D.vendasMes), cor: 'var(--fc-trilho)' }]} centro={pct(D.vendasMes / meta, 0)} sub={`${reais(D.vendasMes)} de ${reais(meta)}`} />
+              <div className="meta-frasco"><Frasco valor={D.vendasMes} meta={meta} tam={104} /><div><b>{reais(D.vendasMes)}</b><span>de {reais(meta)}</span></div></div>
               <p className="fc-nota">No ritmo atual ({reais(D.vendasMes / Math.max(1, D.dia))}/dia) o mês fecha em <b>{reais(D.projecao)}</b>. {D.projecao < meta ? `Faltam ${reais(meta - D.vendasMes)}: cerca de ${Math.ceil((meta - D.vendasMes) / Math.max(1, K.ticket))} pedidos.` : 'Meta deve ser batida.'}</p>
             </> : <p className="fc-nota">Defina a meta mensal em Configurações para acompanhar o ritmo de vendas aqui.</p>}
           </section>

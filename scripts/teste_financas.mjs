@@ -207,3 +207,14 @@ if (falhas) process.exit(1)
   const ok = sp(Fs, '2026-11') === 11100 && sp(Fs, '2026-12') === 9800 && sp(Fs, '2027-01') === 11100 && sp(Fs, '2027-05') === 11100 && sp({ config: { salario_previsto: '5000' } }, '2027-01') === 5000
   console.log(ok ? 'OK  salário previsto respeita o mês de início de cada valor' : 'FALHA salário previsto com histórico'); if (!ok) process.exitCode = 1
 }
+
+// ---- Resumo do mês (stories): só gastos seus; terceiros fora; bate com o Início ----
+{
+  const { resumoDoMes, resumo } = await import('../src/lib/financas.js')
+  const l = (competencia, conta, tipo, valor, categoria, pessoa = 'Guilherme', subcategoria = '') => ({ competencia, data: competencia + '-05', conta, tipo, valor, categoria, pessoa, subcategoria })
+  const Lr = [l('2026-11', 'Itaú – cartão', 'Despesa', 500, 'Lazer'), l('2026-11', 'Itaú – conta', 'Despesa', 900, 'Moradia', 'Guilherme', 'Condomínio'), l('2026-12', 'Itaú – cartão', 'Despesa', 200, 'Lazer'), l('2026-12', 'Itaú – conta', 'Despesa', 900, 'Moradia', 'Guilherme', 'Condomínio'), l('2026-12', 'Itaú – cartão', 'Despesa', 700, 'Compras', 'Lari'), l('2026-12', 'Itaú – conta', 'Receita', 5000, 'Salário')]
+  const Fr = { L: Lr, config: {}, metas: [{ tipo: 'teto_cartao', valor: 4000, ativa: true }], recorrentes: [] }
+  const r = resumoDoMes(Fr, '2026-12')
+  const ok = r.gasto === 1100 && r.gasto === resumo(Lr.filter((x) => x.competencia === '2026-12')).despesa && r.fatura === 200 && r.top.nome === 'Moradia' && r.queda.nome === 'Lazer' && r.queda.de - r.queda.para === 300 && r.fixos === 900 && r.sobra === 3900 && r.antes === 1400
+  console.log(ok ? 'OK  resumo do mês: terceiros fora, queda e sobra certas' : 'FALHA resumo do mês ' + JSON.stringify(r)); if (!ok) process.exitCode = 1
+}

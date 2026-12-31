@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, Num } from '../../components/ui.jsx'
 import { EditLanc } from './Lancamentos.jsx'
+import ResumoStories from './ResumoStories.jsx'
 import { brl, pct, dt, int } from '../../lib/format.js'
 import { previsoesRecorrentes, ehCartao, EU, resumo, nomeMes, nomeMesLongo, faturasCartao, faturaAberta, terceiros, progressoMetas, insights, hojeISO, gasto, natureza, somaMes, tetoCartao, saldosContas } from '../../lib/financas.js'
 import { curto, reais, Barras, Rosca, PALETA, St, corCartao, estiloCartao, efeitoCartao } from './comum.jsx'
@@ -63,6 +64,7 @@ export default function Dashboard() {
         <select className="fc-pill" value={comp} onChange={(e) => setComp(e.target.value)} aria-label="Mês">{[...comps].reverse().map((c) => <option key={c} value={c}>{nomeMesLongo(c)}</option>)}</select>
       </div>
 
+      {acesso.fin && <ResumoStories comp={comp} />}
       <div className="fc-grade fc-g-hero">
         <section className="fc-hero">
           <div className="fc-hero-l">Resultado pessoal do mês</div>

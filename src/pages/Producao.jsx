@@ -59,7 +59,7 @@ export default function Producao() {
             { h: 'Insumo', r: (l) => l.e?.descricao }, { h: 'Quantidade', r: (l) => `${num(l.quantidade)} g`, n: 1 }, { h: 'Saldo atual', r: (l) => `${num(l.e?.saldo)} ${l.e?.unidade}`, n: 1 },
           ]} />
           <p className="note">Rendimento previsto: {num(M.fichasMap[nova.ficha_id].rendimento_ml * nova.escala, 1)} mL · Custo estimado: {brl(M.fichasMap[nova.ficha_id].total * nova.escala)}. Frascos/embalagens são baixados no envase (Estoque → Movimentação).</p>
-          <label className="field" style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={nova.baixar} onChange={(e) => setNova({ ...nova, baixar: e.target.checked })} /> Baixar insumos do estoque agora</label>
+          <label className="chk"><input type="checkbox" checked={nova.baixar} onChange={(e) => setNova({ ...nova, baixar: e.target.checked })} /> Baixar insumos do estoque agora</label>
         </Card>}
         <div className="modal-foot"><button className="primary" disabled={!nova.sku || !nova.ficha_id} onClick={criar}>Criar OP</button></div>
       </Modal>}

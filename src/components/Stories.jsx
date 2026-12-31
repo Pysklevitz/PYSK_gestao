@@ -7,7 +7,8 @@ const menosMov = () => { try { return matchMedia('(prefers-reduced-motion: reduc
 const chaveVistos = () => 'pysk-stories-' + new Date().toISOString().slice(0, 10)
 const lerVistos = () => { try { return JSON.parse(localStorage.getItem(chaveVistos())) || [] } catch (e) { return [] } }
 
-export default function Stories({ itens }) {
+// gatilho: em vez dos círculos, um botão próprio abre a sequência (ex.: resumo do mês)
+export default function Stories({ itens, gatilho }) {
   const nav = useNavigate()
   const [aberto, setAberto] = useState(null)
   const [vistos, setVistos] = useState(lerVistos)
@@ -37,14 +38,14 @@ export default function Stories({ itens }) {
   }
   return (
     <>
-      <div className="stories" role="list" aria-label="Recados do dia">
+      {gatilho ? gatilho(() => abrir(0)) : <div className="stories" role="list" aria-label="Recados do dia">
         {itens.map((it, i) => (
           <button key={it.id} role="listitem" className={'story-anel' + (vistos.includes(it.id) ? ' visto' : '') + (it.tom ? ' ' + it.tom : '')} onClick={() => abrir(i)} aria-label={`Abrir recado: ${it.nome}`}>
             <span className="aro"><span className="miolo">{it.icone}</span></span>
             <span className="nome">{it.nome}</span>
           </button>
         ))}
-      </div>
+      </div>}
       {s && (
         <div className="story-bg" onMouseDown={(e) => e.target === e.currentTarget && fechar()}>
           <div ref={caixa} tabIndex={-1} className={'story ' + (s.tema || 'ouro')} role="dialog" aria-modal="true" aria-label={s.nome} onKeyDown={teclas}>
@@ -56,6 +57,7 @@ export default function Stories({ itens }) {
               <div className="story-sobre">{s.sobre}</div>
               <div className="story-grande">{s.grande}</div>
               <div className="story-texto">{s.texto}</div>
+              {s.extra}
             </div>
             <div className="story-pe">
               <button className="story-acao" onClick={() => { fechar(); nav(s.to) }}>{s.acao}</button>

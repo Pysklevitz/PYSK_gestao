@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
+import { SaidaSuave } from './components/gestos.jsx'
 import { NAV, NAV_PERF, NAV_FIN, NAV_PE } from './telas.js'
 import { HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useLocation } from 'react-router-dom'
 import './styles.css'
@@ -45,9 +46,9 @@ function transicao(mudar) {
 const pode = (acesso, q) => (q === 'p' ? acesso.pysk : q === 'f' ? acesso.fin : q === 'c' ? acesso.cartoes : q === 'a' ? acesso.admin : false)
 // enquanto uma tela é baixada (fração de segundo; só na primeira vez)
 const Carregando = () => (
-  <div className="tela-carregando" role="status" aria-label="Carregando">
+  <SaidaSuave><div className="tela-carregando" role="status" aria-label="Carregando">
     <div className="esq esq-titulo" /><div className="esq-linha"><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /><div className="esq esq-kpi" /></div><div className="esq esq-bloco" />
-  </div>
+  </div></SaidaSuave>
 )
 // sabe se o aparelho está sem internet (para avisar antes de alguém tentar salvar)
 function useOnline() {
@@ -68,7 +69,7 @@ function Shell() {
   const loc = useLocation()
   useEffect(() => { setMais(false); window.scrollTo(0, 0) }, [loc.pathname])
   if (erro) return <div className="loading"><Mono size={64} /><p className="err">Erro ao carregar dados: {erro}</p><p>Confira o schema.sql/seed.sql no Supabase e as variáveis do .env.</p></div>
-  if (!M || !perfil) return <Loading />
+  if (!M || !perfil) return <SaidaSuave><Loading /></SaidaSuave>
   const sair = MODO === 'supabase' && <button className="ghost small" onClick={() => supabase.auth.signOut()}>Sair</button>
   if (!acesso.pysk && !acesso.cartoes) return <div className="loading"><Mono size={64} /><p><b>Seu acesso ainda não foi liberado.</b></p><p className="muted">Peça ao administrador para liberar o seu e-mail ({perfil.email}) em Usuários.</p>{sair}</div>
   if (!acesso.pysk) return (

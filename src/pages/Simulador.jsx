@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Page, Card, Field, Input, Select, Table, useStore } from '../components/ui.jsx'
 import { precoCalc, precoParaMargem } from '../lib/calc.js'
 import { brl, pct, mx, int } from '../lib/format.js'
+import { Deslizador } from '../components/gestos.jsx'
 
 export default function Simulador() {
   const { M } = useStore()
@@ -17,9 +18,19 @@ export default function Simulador() {
   const restante = (pa.disponivel || 0) + (pa.em_processo || 0) - q
   const pct_ = (k) => <Input type="number" step="0.5" value={Math.round(Number(s[k]) * 10000) / 100} onChange={(v) => setS({ ...s, [k]: (v || 0) / 100 })} />
   const margens = [0.3, 0.4, 0.5, Number(s.margemCustom)]
+  // Controles de arrastar: o preço muda a margem e a margem muda o preço (mesmas fórmulas de baixo)
+  const taxas = Number(s.taxa) + Number(s.imposto) + Number(s.comissao), desc = Number(s.desconto)
+  const margemMax = Math.max(10, Math.min(80, Math.floor((1 - taxas) * 100) - 5))
+  const precoMin = Math.max(1, Math.floor(r.preco_min * 0.7)), precoMax = Math.max(Math.ceil(Math.max(r.preco_min * 3, Number(p?.preco_venda || 0) * 1.8, 150) / 10) * 10, Math.ceil(Number(s.preco) || 0))
+  const pelaMargem = (m) => { const v = precoParaMargem({ custo, rateio: r.rateio, taxa: Number(s.taxa), imposto: Number(s.imposto), comissao: Number(s.comissao), margem: m / 100 }) / (1 - desc || 1); if (v > 0) setS({ ...s, preco: Math.round(v * 100) / 100 }) }
   const precosCen = [Number(s.preco), Number(p?.preco_venda || 100), 119.9]
   return (
     <Page title="Simulador de preços e vendas" sub="Markup = preço ÷ custo. Margem = lucro ÷ receita. Mesmas fórmulas das abas 08 e 09 da planilha.">
+      <section className={'card sim-arrasta' + (r.lucro < 0 ? ' neg' : '')}>
+        <div className="sim-topo"><div><span>Sobra por frasco</span><b>{brl(r.lucro)}</b></div><div><span>Vendendo {int(q)}</span><b>{brl(lucroTotal)}</b></div><p>{r.lucro < 0 ? `Abaixo do preço mínimo (${brl(r.preco_min)}): cada venda dá prejuízo.` : `${p?.nome || 'Produto'}: custo de ${brl(custo)}, preço mínimo de ${brl(r.preco_min)}.`}</p></div>
+        <Deslizador rotulo="Preço de venda" valor={s.preco} min={precoMin} max={precoMax} passo={1} mostra={brl(Number(s.preco) || 0)} onChange={(v) => setS({ ...s, preco: v })} />
+        <Deslizador rotulo="Margem líquida" valor={Math.round(r.margem_liq * 100)} min={0} max={margemMax} passo={1} mostra={pct(r.margem_liq, 0)} onChange={pelaMargem} />
+      </section>
       <div className="grid g3">
         <Card title="Premissas">
           <div className="form" style={{ gridTemplateColumns: '1fr 1fr' }}>

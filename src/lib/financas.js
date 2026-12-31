@@ -635,6 +635,19 @@ export function ehFixo(F, l) {
   if ((SUBS_FIXAS[l.categoria] || []).includes(l.subcategoria)) return true
   return (F.recorrentes || []).some((r) => ligadoA(r, l))
 }
+// Resumo de um mês para os stories: mesmas regras do Início (só gastos seus; terceiros ficam fora)
+export function resumoDoMes(F, comp) {
+  const ls = (c) => F.L.filter((l) => l.competencia === c)
+  const ant = somaMes(comp, -1), r = resumo(ls(comp)), a = resumo(ls(ant))
+  const cats = Object.entries(r.porCat).filter(([k, v]) => v > 0 && k !== 'Cartão sem detalhamento').sort((x, y) => y[1] - x[1])
+  const quedas = Object.entries(a.porCat).filter(([k]) => k !== 'Cartão sem detalhamento').map(([nome, de]) => ({ nome, de, para: Math.max(0, r.porCat[nome] || 0) })).filter((q) => q.de - q.para >= 1).sort((x, y) => (y.de - y.para) - (x.de - x.para))
+  const fixos = (c) => ls(c).filter((l) => natureza(l) === 'pessoal' && ehFixo(F, l)).reduce((s, l) => s + gasto(l), 0)
+  return { comp, gasto: r.despesa, antes: a.despesa, receita: r.receita, sobra: r.receita - r.despesa,
+    top: cats[0] ? { nome: cats[0][0], v: cats[0][1], parte: r.despesa ? cats[0][1] / r.despesa : 0, antes: a.porCat[cats[0][0]] || 0 } : null,
+    queda: quedas[0] || null, fixos: fixos(comp), fixosAntes: fixos(ant),
+    fatura: ls(comp).filter((l) => ehCartao(l) && natureza(l) === 'pessoal').reduce((s, l) => s + gasto(l), 0), teto: tetoCartao(F, comp) || 0,
+    serie: Array.from({ length: 6 }, (_, i) => somaMes(comp, i - 5)).map((c) => ({ c, v: resumo(ls(c)).despesa })) }
+}
 export function orcamentoCategorias(F, hoje = hojeISO(), opts = {}) {
   const corte = opts.corte ?? 0.10, nMeses = opts.meses ?? 3
   const atual = hoje.slice(0, 7)
