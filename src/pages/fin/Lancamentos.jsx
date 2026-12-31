@@ -8,6 +8,8 @@ import {
   faturaDaCompra, gerarParcelas, cartaoDaConta, hojeISO, datasFatura, classificar, proximasParcelas, ehFixo,
 } from '../../lib/financas.js'
 import { CatIcone } from './catIcone.jsx'
+import { Deslizante, useArrasto, vibrar } from '../../components/gestos.jsx'
+import FolhaCategoria from './FolhaCategoria.jsx'
 import { reais, novoIdLanc, St } from './comum.jsx'
 import Revisao from './Revisao.jsx'
 
@@ -48,6 +50,9 @@ export default function Lancamentos({ onNovo }) {
   const [lixo, setLixo] = useState(false)
   const [edit, setEdit] = useState(null)
   const [imp, setImp] = useState(null)
+  const [lendo, setLendo] = useState(false)
+  const [etapa, setEtapa] = useState(null)   // importação: gravando → conferindo → pronto
+  const [folha, setFolha] = useState(null)   // lançamento com a escolha de categoria aberta
   const [limite, setLimite] = useState(150)
   const base = lixo ? F.lixeira : F.L
   const rows = useMemo(() => base.filter((l) => (!f.comp || l.competencia === f.comp) && (!f.conta || l.conta === f.conta) && (!f.tipo || l.tipo === f.tipo) && (!f.categoria || l.categoria === f.categoria)
@@ -55,6 +60,7 @@ export default function Lancamentos({ onNovo }) {
     && (!f.texto || `${l.descricao || ''} ${l.categoria || ''} ${l.subcategoria || ''}`.toLowerCase().includes(f.texto.toLowerCase())))
     .sort((a, b) => b.data.localeCompare(a.data) || String(b.id).localeCompare(String(a.id))), [base, f])
   const lerArquivo = async (file) => {
+    setLendo(true)
     try {
       let lidos
       if (/\.ofx$/i.test(file.name)) lidos = lerOFX(await file.text())
@@ -66,7 +72,7 @@ export default function Lancamentos({ onNovo }) {
       }
       if (!lidos || !lidos.linhas.length) return notify('Não reconheci esse arquivo. Use o .xlsx da fatura Itaú, o .ofx do Nubank/Itaú ou um .csv.', 'erro')
       setImp({ nome: file.name, lidos, conta: lidos.conta, competencia: lidos.competencia || '' })
-    } catch (e) { notify('Erro ao ler o arquivo: ' + e.message, 'erro') }
+    } catch (e) { notify('Erro ao ler o arquivo: ' + e.message, 'erro') } finally { setLendo(false) }
   }
   // fatura do Nubank (OFX) sem mês: calcula pela regra do cartão
   const lidosComComp = imp ? (() => {
@@ -74,9 +80,11 @@ export default function Lancamentos({ onNovo }) {
     if (!imp.lidos.cartao || imp.competencia || !c) return { ...imp.lidos, conta: imp.conta }
     return { ...imp.lidos, conta: imp.conta, linhas: imp.lidos.linhas.map((x) => ({ ...x, competencia: x.competencia || faturaDaCompra(c, x.data).competencia })) }
   })() : null
-  const previa = imp ? prepararImportacao(lidosComComp, { competencia: imp.competencia, regras: F.regras, existentes: [...F.L, ...F.lixeira] }) : []
+  const previa = imp?.fixa || (imp ? prepararImportacao(lidosComComp, { competencia: imp.competencia, regras: F.regras, existentes: [...F.L, ...F.lixeira] }) : [])
   const importar = async () => {
+    if (etapa) return
     const novos = previa.filter((l) => !l.duplicado)
+    setImp({ ...imp, fixa: previa }); setEtapa('gravando')   // a prévia fica parada enquanto grava
     const ids = novoIdLanc(db.fin_lancamentos, novos.length)
     const c = cartaoDaConta(F, imp.conta)
     const reg = novos.map(({ duplicado, substitui, ...l }, i) => ({ ...l, id: ids[i], vencimento: c ? datasFatura(c, l.competencia).vencimento : l.data,
@@ -85,8 +93,29 @@ export default function Lancamentos({ onNovo }) {
     const ok = await run(async () => {
       for (let i = 0; i < reg.length; i += 500) await inserir('fin_lancamentos', reg.slice(i, i + 500))
       if (subst.length) await atualizarVarios('fin_lancamentos', subst, { excluido_em: new Date().toISOString(), obs: 'Substituído pela fatura importada' })
+      setEtapa('conferindo')
     }, `${reg.length} lançamentos importados${subst.length ? ` · ${subst.length} lançados à mão foram substituídos pelos do banco (sem duplicar)` : ''}.`)
-    if (ok) setImp(null)
+    if (!ok) { setEtapa(null); setImp((o) => (o ? { ...o, fixa: undefined } : o)); return }
+    setEtapa('pronto'); vibrar(20)
+    setTimeout(() => { setImp(null); setEtapa(null) }, 1300)
+  }
+  // Arrastar na lista (celular): → revisado, ← escolher a categoria. As duas ações têm Desfazer.
+  const semCategoria = (l) => !l.categoria || l.subcategoria === 'A classificar'
+  const revisado = async (l) => {
+    if (semCategoria(l)) { setFolha(l); return false }                // ainda sem categoria: pede antes de dar por revisado
+    const ok = await run(() => atualizar('fin_lancamentos', l.id, { revisar: false }), null)
+    if (ok) notify(`Revisado: ${String(l.descricao || '').slice(0, 28)}`, 'ok', { rotulo: 'Desfazer', fn: () => run(() => atualizar('fin_lancamentos', l.id, { revisar: true }), 'Voltou para “a revisar”.') })
+    return ok
+  }
+  const categorizar = async (l, categoria, subcategoria) => {
+    setFolha(null)
+    const prox = ehCartao(l) ? proximasParcelas(F.L, l) : []
+    const antes = [l, ...prox].map((y) => ({ id: y.id, p: { categoria: y.categoria, subcategoria: y.subcategoria || null, revisar: !!y.revisar } }))
+    const ok = await run(async () => {
+      await atualizar('fin_lancamentos', l.id, { categoria, subcategoria, revisar: false })
+      if (prox.length) await atualizarVarios('fin_lancamentos', prox.map((y) => y.id), { categoria, subcategoria })
+    }, null)
+    if (ok) { vibrar(12); notify(`${categoria}${subcategoria ? ` · ${subcategoria}` : ''}${prox.length ? ` (+${prox.length} parcela${prox.length > 1 ? 's' : ''})` : ''}`, 'ok', { rotulo: 'Desfazer', fn: () => run(async () => { for (const a of antes) await atualizar('fin_lancamentos', a.id, a.p) }, 'Desfeito.') }) }
   }
   const restaurar = (l) => run(() => atualizar('fin_lancamentos', l.id, { excluido_em: null }), 'Lançamento restaurado.')
   const grupos = useMemo(() => {
@@ -110,16 +139,16 @@ export default function Lancamentos({ onNovo }) {
         <div><div className="fc-eyebrow">Tudo o que entrou e saiu</div><h1>{lixo ? 'Lixeira' : 'Lançamentos'}</h1></div>
         <div className="fc-acoes">
           {acessoFin && nRevisar > 0 && <button className="secondary rev-abrir" onClick={() => setRevisao(true)}>Revisão rápida <span className="rev-n">{int(nRevisar)}</span></button>}
-          <button className="secondary" onClick={() => arqRef.current?.click()}>Importar arquivo</button>
+          <button className="secondary" disabled={lendo} onClick={() => arqRef.current?.click()}>{lendo ? 'Lendo o arquivo…' : 'Importar arquivo'}</button>
           <input ref={arqRef} type="file" hidden accept=".ofx,.xlsx,.xls,.csv" onChange={(e) => { const f0 = e.target.files[0]; e.target.value = ''; if (f0) lerArquivo(f0) }} />
           <button className="primary" onClick={onNovo}>+ Lançamento</button>
         </div>
       </div>
       <div className="lc-barra">
-        <div className="lc-seg" role="group" aria-label="Mostrar">
+        <Deslizante className="lc-seg" role="group" aria-label="Mostrar">
           {[['', 'Tudo'], ['saidas', 'Saídas'], ['entradas', 'Entradas']].map(([k, l]) => <button key={k} className={!f.revisar && f.seg === k ? 'on' : ''} aria-pressed={!f.revisar && f.seg === k} onClick={() => setF({ ...f, seg: k, revisar: false })}>{l}</button>)}
           <button className={f.revisar ? 'on' : ''} aria-pressed={f.revisar} onClick={() => setF({ ...f, revisar: !f.revisar, seg: '' })}>A revisar · {int(nRevisar)}</button>
-        </div>
+        </Deslizante>
         <label className="lc-busca"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} placeholder="Buscar descrição ou categoria" aria-label="Buscar" />
           {f.texto && <button className="lc-x" aria-label="Limpar busca" onClick={() => setF({ ...f, texto: '' })}>×</button>}</label>
@@ -151,7 +180,8 @@ export default function Lancamentos({ onNovo }) {
         <div className="fc-card-h"><h2>{int(rows.length)} lançamentos</h2>
           {modo === 'lista' && acessoFin && !lixo && rows.length > 0 && <button className="fc-link" onClick={() => setSel(sel.size ? new Set() : new Set(rows.slice(0, limite).map((l) => l.id)))}>{sel.size ? 'desmarcar todos' : 'selecionar todos'}</button>}<span className="muted">seus gastos {brl(rows.filter((l) => natureza(l) === 'pessoal').reduce((a, l) => a + gasto(l), 0))} · terceiros {brl(rows.filter((l) => natureza(l) === 'terceiro').reduce((a, l) => a + gasto(l), 0))} · entradas {brl(rows.filter((l) => l.tipo === 'Receita').reduce((a, l) => a + l.valor, 0))}</span></div>
         {modo === 'lista' ? <>
-          <ListaDias rows={rows.slice(0, limite)} hoje={hoje} lixo={lixo} restaurar={restaurar} abrir={setEdit} sel={sel} podeSel={acessoFin && !lixo}
+          {acessoFin && !lixo && rows.length > 0 && <DicaArrasto />}
+          <ListaDias saiAoRevisar={f.revisar} revisado={revisado} pedirCategoria={setFolha} rows={rows.slice(0, limite)} hoje={hoje} lixo={lixo} restaurar={restaurar} abrir={setEdit} sel={sel} podeSel={acessoFin && !lixo}
             marcar={(l, e) => { const n = new Set(sel); const vis = rows.slice(0, limite)
               if (e && e.shiftKey && ultimoSel.current) { const a = vis.findIndex((x) => x.id === ultimoSel.current), b = vis.findIndex((x) => x.id === l.id); if (a >= 0 && b >= 0) vis.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((x) => n.add(x.id)) }
               else if (n.has(l.id)) n.delete(l.id); else n.add(l.id)
@@ -180,8 +210,9 @@ export default function Lancamentos({ onNovo }) {
         </div>
       })()}
       {edit && <EditLanc l={edit} onClose={() => setEdit(null)} />}
+      {folha && <FolhaCategoria l={folha} onFechar={() => setFolha(null)} onEscolher={(c, s) => categorizar(folha, c, s)} />}
       {revisao && <Revisao onFechar={() => setRevisao(false)} />}
-      {imp && <Modal title={`Importar ${imp.nome}`} onClose={() => setImp(null)} wide>
+      {imp && <Modal title={`Importar ${imp.nome}`} onClose={() => !etapa && setImp(null)} wide>
         <div className="form">
           <Field label="Conta"><Select value={imp.conta} onChange={(v) => setImp({ ...imp, conta: v })} options={[...new Set([...CONTAS, ...F.cartoes.map((c) => c.conta)])]} /></Field>
           <Field label="Mês da fatura" hint="Fatura Itaú já traz o mês. Nubank (.ofx): em branco, calcula pela regra do cartão. Extrato de conta: em branco."><Input type="month" value={imp.competencia} onChange={(v) => setImp({ ...imp, competencia: v })} /></Field>
@@ -191,14 +222,18 @@ export default function Lancamentos({ onNovo }) {
           { h: 'Data', r: (l) => dt(l.data) }, { h: 'Descrição', r: (l) => <><b>{l.descricao}</b><div className="muted">{l.categoria} · {l.subcategoria} · fatura {nomeMes(l.competencia)}</div></> },
           { h: 'Tipo', r: (l) => l.tipo }, { h: 'Valor', r: (l) => brl(l.valor), n: 1 }, { h: '', r: (l) => l.duplicado ? <Badge>já existe</Badge> : l.substitui ? <Badge tone="gold">substitui manual</Badge> : <Badge tone="ok">novo</Badge> },
         ]} />
-        <div className="modal-foot"><button className="ghost" onClick={() => setImp(null)}>Cancelar</button><button className="primary" disabled={!previa.some((l) => !l.duplicado)} onClick={importar}>Importar {previa.filter((l) => !l.duplicado).length} lançamentos</button></div>
+        <div className="modal-foot">{!etapa && <button className="ghost" onClick={() => setImp(null)}>Cancelar</button>}
+          <button className={'primary imp-bt' + (etapa ? ' ' + etapa : '')} disabled={!previa.some((l) => !l.duplicado)} aria-disabled={!!etapa} aria-live="polite" onClick={importar}>
+            <span className="imp-barra" aria-hidden="true" />
+            <span className="imp-txt">{(() => { const q = previa.filter((l) => !l.duplicado).length; return etapa === 'gravando' ? `Gravando ${int(q)}…` : etapa === 'conferindo' ? 'Atualizando os números…' : etapa === 'pronto' ? `✓ ${int(q)} importado${q === 1 ? '' : 's'}` : `Importar ${int(q)} lançamento${q === 1 ? '' : 's'}` })()}</span>
+          </button></div>
       </Modal>}
     </div>
   )
 }
 
 // Lista agrupada por dia (data da compra), com o total de cada dia. A fatura de cada compra aparece na linha.
-function ListaDias({ rows, hoje, lixo, restaurar, abrir, sel, podeSel, marcar }) {
+function ListaDias({ rows, hoje, lixo, restaurar, abrir, sel, podeSel, marcar, revisado, pedirCategoria, saiAoRevisar }) {
   const { F } = useStore()
   if (!rows.length) return <p className="muted lc-vazio">Nenhum lançamento com esses filtros.</p>
   const dias = []
@@ -209,7 +244,7 @@ function ListaDias({ rows, hoje, lixo, restaurar, abrir, sel, podeSel, marcar })
       <div className="lc-dia-h"><span>{rotuloDia(g.d, hoje)}</span><span className={tot > 0 ? 'pos' : ''}>{tot > 0 ? '+' : tot < 0 ? '−' : ''}{brl(Math.abs(tot))}</span></div>
       {g.itens.map((l) => {
         const nat = natureza(l), entra = ENTRADAS.includes(l.tipo), on = sel.has(l.id)
-        return <div key={l.id} className={'lc-linha' + (on ? ' on' : '')} role="button" tabIndex={0} onClick={(e) => (sel.size && podeSel ? marcar(l, e) : abrir(l))} onKeyDown={(e) => { if (e.key === 'Enter') abrir(l); if (e.key === ' ' && podeSel) { e.preventDefault(); marcar(l, e) } }}>
+        return <Arrastavel key={l.id} ativo={podeSel && !sel.size} l={l} revisado={revisado} pedirCategoria={pedirCategoria} sair={saiAoRevisar}>{(gesto) => <div className={'lc-linha arrasta' + (on ? ' on' : '') + (l.revisar ? ' pend' : '')} {...gesto} role="button" tabIndex={0} onClick={(e) => (sel.size && podeSel ? marcar(l, e) : abrir(l))} onKeyDown={(e) => { if (e.key === 'Enter') abrir(l); if (e.key === ' ' && podeSel) { e.preventDefault(); marcar(l, e) } }}>
           {podeSel && <span className="lc-sel" onClick={(e) => { e.stopPropagation(); marcar(l, e) }}><input type="checkbox" checked={on} readOnly tabIndex={-1} aria-label={`Selecionar ${l.descricao}`} /></span>}
           <CatIcone cat={l.categoria} />
           <span className="lc-meio"><b>{l.descricao || '—'}</b><small>{l.categoria}{l.subcategoria ? ` · ${l.subcategoria}` : ''} · {l.conta.replace(' – ', ' ')}{l.parcela ? ` · ${l.parcela}` : ''}{ehCartao(l) ? ` · fatura ${nomeMes(l.competencia)}` : ''}{l.competencia_manual ? ' · competência ajustada' : ''}</small></span>
@@ -221,10 +256,25 @@ function ListaDias({ rows, hoje, lixo, restaurar, abrir, sel, podeSel, marcar })
           </span>
           <b className={'lc-valor' + (entra ? ' pos' : nat === 'neutro' ? ' muted' : '')}>{entra ? '+' : gasto(l) > 0 ? '−' : ''}{brl(l.valor)}</b>
           {lixo && <button className="secondary small" onClick={(e) => { e.stopPropagation(); restaurar(l) }}>Restaurar</button>}
-        </div>
+        </div>}</Arrastavel>
       })}
     </div>
   })}</div>
+}
+
+// Linha que arrasta: atrás dela aparece o que vai acontecer
+function Arrastavel({ ativo, l, revisado, pedirCategoria, sair, children }) {
+  const gesto = useArrasto({ dir: ativo && l.revisar ? { fn: () => revisado(l), sair } : null, esq: ativo ? { fn: () => pedirCategoria(l) } : null })
+  return <div className="lc-desliza">
+    {ativo && <div className="lc-atras" aria-hidden="true"><span className="d">✓ Revisado</span><span className="e">Categoria</span></div>}
+    {children(ativo ? gesto : {})}
+  </div>
+}
+// Explica o gesto uma vez só (some ao tocar em "Entendi"; fica guardado neste aparelho)
+function DicaArrasto() {
+  const [vista, setVista] = useState(() => { try { return localStorage.getItem('pysk-dica-arrasto') === '1' } catch (e) { return true } })
+  if (vista) return null
+  return <div className="lc-dica so-toque"><span>Arraste um lançamento: <b>→ revisado</b> · <b>← categoria</b></span><button type="button" className="fc-link" onClick={() => { setVista(true); try { localStorage.setItem('pysk-dica-arrasto', '1') } catch (e) { /* noop */ } }}>Entendi</button></div>
 }
 
 // ======================= Novo lançamento (calcula a fatura na hora) =======================

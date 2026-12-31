@@ -1214,3 +1214,69 @@ body.tema-escuro .usu-modelos button.on { background: rgba(231,201,143,.10); }
 .usu-telas-grade input { margin: 0; accent-color: #b08d57; width: 16px; height: 16px; }
 .usu-escolha-modo label { flex-direction: row; width: auto; margin: 0; font-weight: 500; color: inherit; white-space: nowrap; }
 .usu-escolha-modo input[type=radio] { width: 16px !important; height: 16px; margin: 0; flex: none; accent-color: #b08d57; }
+
+/* ===================== Gestos e microanimações (grupo 1) ===================== */
+.so-toque { display: none; } @media (hover: none) { .so-toque { display: inline; } .lc-dica.so-toque { display: flex; } .so-mouse { display: none; } }
+/* Segurar para confirmar */
+button.segurar { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; min-width: 190px; transition: transform var(--t-rapida); }
+button.segurar.enchendo { transform: scale(.98); }
+.segurar-cheio { position: absolute; inset: 0; background: #c0453a; transform: scaleX(0); transform-origin: left; transition: transform 200ms var(--curva); }
+.enchendo .segurar-cheio { transform: scaleX(1); transition: transform var(--seg-ms) linear; }
+.segurar-txt { position: relative; transition: color 200ms; } .enchendo .segurar-txt { color: #fff; }
+.segurar.dica { animation: seg-balanca 260ms ease-out; }
+@keyframes seg-balanca { 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+/* Marcação que desliza: a ponta da frente chega antes e a de trás acompanha (estica e volta) */
+.deslizante { position: relative; } .deslizante > button { position: relative; z-index: 1; }
+.desl-marca { position: absolute; z-index: 0; pointer-events: none; }
+.desl-marca.indo { transition: right 190ms var(--curva), left 340ms var(--curva), top 0s, height 0s; }
+.desl-marca.voltando { transition: left 190ms var(--curva), right 340ms var(--curva), top 0s, height 0s; }
+.lc-seg button.on { background: none; box-shadow: none; } .lc-seg button { transition: color var(--t-media); }
+.lc-seg .desl-marca { border-radius: 9px; background: var(--fc-soft); box-shadow: inset 0 0 0 1px var(--fc-line); }
+.tabs button.on { border-bottom-color: transparent; } .tabs .desl-marca { background: linear-gradient(var(--gold), var(--gold)) bottom / 100% 2px no-repeat; }
+/* Botão que vira progresso (importar) */
+.imp-bt { position: relative; overflow: hidden; min-width: 210px; } .imp-txt { position: relative; }
+.imp-barra { position: absolute; inset: 0; background: rgba(20,20,19,.22); transform: scaleX(0); transform-origin: left; }
+.imp-bt.gravando, .imp-bt.conferindo, .imp-bt.pronto { cursor: default; }
+.imp-bt.gravando .imp-barra { transform: scaleX(.7); transition: transform 3s cubic-bezier(.1, .7, .3, 1); }
+.imp-bt.conferindo .imp-barra { transform: scaleX(.92); transition: transform 600ms var(--curva); }
+.imp-bt.pronto .imp-barra { transform: scaleX(1); opacity: 0; transition: transform 200ms var(--curva), opacity 300ms 150ms; }
+button.primary.imp-bt.pronto { background: #2f7a48; border-color: #2f7a48; color: #fff; transition: background 250ms; }
+/* Arrastar */
+.arrasta { touch-action: pan-y; } .arrasta.soltou { transition: transform 260ms var(--curva); }
+.lc-desliza { position: relative; } .lc-desliza[data-lado="dir"], .lc-desliza[data-lado="esq"] { overflow: hidden; border-radius: 12px; }
+.lc-atras { position: absolute; inset: 0; display: none; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 13px; font-weight: 700; border-radius: 12px; }
+.lc-atras span { opacity: 0; transition: transform var(--t-rapida) var(--curva); }
+.lc-desliza[data-lado="dir"] .lc-atras, .lc-desliza[data-lado="esq"] .lc-atras { display: flex; }
+.lc-desliza[data-lado="dir"] .lc-atras { background: color-mix(in srgb, #2f7a48 28%, var(--fc-card)); color: var(--fc-pos); } .lc-desliza[data-lado="dir"] .d, .lc-desliza[data-lado="esq"] .e { opacity: 1; }
+.lc-desliza[data-lado="esq"] .lc-atras { background: color-mix(in srgb, #b08d57 28%, var(--fc-card)); color: var(--fc-tx); }
+.lc-desliza[data-passou="1"][data-lado="dir"] .lc-atras { background: #2f7a48; color: #fff; } .lc-desliza[data-passou="1"][data-lado="esq"] .lc-atras { background: #e7c98f; color: #141413; }
+.lc-desliza[data-passou="1"] .lc-atras span { transform: scale(1.08); }
+.lc-desliza[data-lado="dir"] .lc-linha, .lc-desliza[data-lado="esq"] .lc-linha { background: var(--fc-card); position: relative; }
+.lc-dica { align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: var(--fc-soft); font-size: 12.5px; color: var(--fc-tx); }
+.rev-pilha[data-lado] .rev-carta { animation: none; } .rev-pilha[data-lado="dir"] .rev-carta, .rev-pilha[data-lado="esq"] .rev-carta { transition: none; } .rev-pilha[data-passou="1"] .rev-carta { border-color: #e7c98f; }
+/* Folha de categorias */
+.folha-bg { position: fixed; inset: 0; z-index: 70; background: rgba(20,18,14,.55); display: flex; align-items: flex-end; justify-content: center; }
+.folha { width: 100%; max-width: 560px; max-height: 82vh; overflow-y: auto; background: var(--card); color: var(--ink); border-radius: 22px 22px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); box-sizing: border-box; animation: folha-sobe 260ms var(--curva) backwards; }
+body.tema-escuro .folha { background: #1b1a18; color: #f3ecdd; }
+@keyframes folha-sobe { from { transform: translateY(60%); opacity: 0; } }
+.folha-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .folha-h > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.folha-h b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .folha-h small { color: var(--muted); font-size: 12.5px; }
+.folha-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.folha-grade button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 11px 5px; border-radius: 14px; border: 1px solid var(--line); background: none; color: inherit; font: 600 11.5px/1.2 var(--sans); cursor: pointer; }
+.folha-subs { display: flex; flex-wrap: wrap; gap: 8px; } .folha-subs button { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: none; color: inherit; font: 600 13.5px var(--sans); cursor: pointer; }
+.folha-grade button.on, .folha-subs button.on { border-color: var(--gold2); box-shadow: inset 0 0 0 1px var(--gold2); }
+@media (min-width: 761px) { .folha-bg { align-items: center; } .folha { border-radius: 22px; } }
+@media (prefers-reduced-motion: reduce) { .desl-marca.indo, .desl-marca.voltando, .arrasta.soltou, .imp-barra { transition: none !important; } .segurar.dica, .folha { animation: none; } button.segurar.enchendo { transform: none; } }
+/* Lançamentos no celular: nada passa da largura da tela (cartões e contas rolam dentro da própria fileira) */
+.fc-pagina > * { min-width: 0; }
+@media (max-width: 760px) { .lc-barra { min-width: 0; max-width: 100%; } .lc-barra > * { min-width: 0; max-width: 100%; box-sizing: border-box; } .lc-contas { max-width: none; } }
+.folha-bg { z-index: 130; }
+@media (max-width: 760px) { .lc-barra { flex-wrap: nowrap; } }
+@media (max-width: 760px) { .lc-contas { margin: 0 -12px; padding: 0 12px; } }
+@media (max-width: 760px) { .lc-linha.pend .cat-ic { position: relative; } .lc-linha.pend .cat-ic::after { content: ''; position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e7b75f; box-shadow: 0 0 0 2px var(--fc-card); } }
+/* Rodapé das janelas no celular: os botões quebram de linha em vez de sair da tela */
+@media (max-width: 760px) { .modal-foot { flex-wrap: wrap; } .modal-foot > button { flex: 1 1 auto; padding-left: 12px; padding-right: 12px; } .modal-foot > span:empty { display: none; } }
+button.primary.imp-bt.pronto { background: #2f7a48 !important; border-color: #2f7a48 !important; color: #fff !important; }
+/* Perguntas de confirmação no celular: uma caixa embaixo, perto do polegar */
+@media (max-width: 760px) { .modal-bg.dlg-bg { align-items: flex-end; padding: 12px 12px calc(14px + env(safe-area-inset-bottom)); box-sizing: border-box; } .modal.dlg { min-height: 0; height: auto; width: 100%; border-radius: 20px; padding: 20px 18px 16px; box-sizing: border-box; } .modal.dlg .modal-foot { position: static; margin: 20px 0 0; padding: 0; border: 0; background: none; } }
+.modal-bg.dlg-bg { z-index: 125; }

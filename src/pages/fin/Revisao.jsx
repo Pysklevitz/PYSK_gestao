@@ -2,6 +2,7 @@
 // Grava o mesmo que a janela de edição grava (categoria, pessoa, revisar = falso) e, se marcado, cria a regra para as próximas faturas.
 import React, { useMemo, useState } from 'react'
 import { useStore, perguntar } from '../../components/ui.jsx'
+import { useArrasto } from '../../components/gestos.jsx'
 import { atualizar, atualizarVarios, inserir, excluir, proximoId } from '../../lib/db.js'
 import { brl, dt } from '../../lib/format.js'
 import { EU, CATEGORIAS, classificar, ehCartao, nomeMes, proximasParcelas } from '../../lib/financas.js'
@@ -9,6 +10,8 @@ import { EU, CATEGORIAS, classificar, ehCartao, nomeMes, proximasParcelas } from
 const RECEITAS = ['Salário', 'Reembolso de pessoas', 'Vendas PYSK', 'Rendimentos', 'Outras entradas']
 const NEUTRAS = ['Investimento', 'Transferência entre contas', 'Pagamento de fatura']
 const DESPESAS = Object.keys(CATEGORIAS).filter((c) => !RECEITAS.includes(c) && !NEUTRAS.includes(c) && c !== 'Cartão sem detalhamento')
+// categorias que fazem sentido para o tipo do lançamento
+export const listaDeCategorias = (l) => (['Receita', 'Recebimento de terceiro'].includes(l.tipo) ? RECEITAS : ['Transferência', 'Pagamento de fatura', 'Investimento'].includes(l.tipo) ? NEUTRAS : DESPESAS)
 const palavraDe = (d) => String(d || '').toUpperCase().replace(/\s+\d{2}\/\d{2}$/, '').replace(/\s+-\s+(PARCELA.*|\d+\/\d+)$/, '').slice(0, 18).trim()
 const menosMov = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch (e) { return true } }
 
@@ -81,6 +84,11 @@ export default function Revisao({ onFechar }) {
     else if (e.key === 'ArrowLeft') { e.preventDefault(); if (atual?.categoria && (ehCartao(l) || ehEntrada)) setQuem(true) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); depois() }
   }
+  // no celular: arrastar o cartão (→ é meu, ← é de alguém)
+  const arrasto = useArrasto({
+    dir: l && atual.categoria ? { fn: () => aplicar(EU) } : null,
+    esq: l && atual.categoria && (ehCartao(l) || ehEntrada) ? { fn: () => setQuem(true) } : null,
+  })
   const pct = total ? Math.round((feitos / total) * 100) : 100
 
   return (
@@ -94,11 +102,11 @@ export default function Revisao({ onFechar }) {
         <div className="rev-barra" aria-hidden="true"><i style={{ width: pct + '%' }} /></div>
         <div className="rev-eyebrow">Modo revisão rápida</div>
         <h2 className="rev-h">{l ? (ehEntrada ? 'O que é esta entrada?' : 'De quem é este gasto?') : 'Tudo revisado!'}</h2>
-        {l && <p className="rev-dica">→ é meu · ← é de alguém · ↑ depois. A categoria já vem sugerida.</p>}
+        {l && <p className="rev-dica"><span className="so-toque">Arraste o cartão: → é meu · ← é de alguém.</span><span className="so-mouse">→ é meu · ← é de alguém · ↑ depois.</span> A categoria já vem sugerida.</p>}
 
         <div className="rev-pilha">
           {l ? (
-            <div className={'rev-carta' + (saida ? ' sai-' + saida : '')} key={l.id}>
+            <div className={'rev-carta arrasta' + (saida ? ' sai-' + saida : '')} key={l.id} {...arrasto}>
               <div className="rev-carta-top"><span className="rev-tag">{l.conta}</span><span className="muted">{dt(l.data)}</span></div>
               <div className="rev-desc">{l.descricao}</div>
               <div className="rev-valor">{brl(l.valor)}</div>

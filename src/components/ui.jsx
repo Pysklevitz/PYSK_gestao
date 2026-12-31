@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { loadAll, inserir, atualizar, atualizarVarios, excluir, carregarPerfil, pegarTocadas, TABELAS } from '../lib/db.js'
 import { modelo } from '../lib/calc.js'
 import { finModelo } from '../lib/financas.js'
+import { SegurarBotao, Deslizante } from './gestos.jsx'
 
 // ---------- Store global ----------
 const DESFAZ = ['caixa_movimentos', 'fin_patrimonio', 'fin_metas', 'fim_perfume']   // exclusões que oferecem "Desfazer"
@@ -153,7 +154,8 @@ function Dialogos() {
           : <input className="dlg-campo" value={txt} onChange={(e) => setTxt(e.target.value)} aria-label={d.msg} placeholder={d.dica || ''} />)}
         <div className="modal-foot">
           {d.tipo !== 'avisar' && !d.somenteLeitura && <button type="button" className="ghost" onClick={cancelar}>{d.cancelar || 'Cancelar'}</button>}
-          <button type="submit" className={'dlg-ok ' + (d.perigo ? 'danger' : 'primary')} disabled={d.tipo === 'perguntar' && !d.multilinha && !txt.trim()}>{d.ok || (d.tipo === 'avisar' || d.somenteLeitura ? 'Entendi' : d.tipo === 'perguntar' ? 'OK' : 'Confirmar')}</button>
+          {d.perigo && d.tipo === 'confirmar' ? <SegurarBotao className="dlg-ok danger" onConfirmar={ok}>Segure para {(d.ok || 'Confirmar').replace(/^./, (c) => c.toLowerCase())}</SegurarBotao>
+          : <button type="submit" className={'dlg-ok ' + (d.perigo ? 'danger' : 'primary')} disabled={d.tipo === 'perguntar' && !d.multilinha && !txt.trim()}>{d.ok || (d.tipo === 'avisar' || d.somenteLeitura ? 'Entendi' : d.tipo === 'perguntar' ? 'OK' : 'Confirmar')}</button>}
         </div>
       </form>
     </div>
@@ -253,7 +255,7 @@ export function Select({ value, onChange, options, placeholder, ...p }) {
   )
 }
 export const Tabs = ({ tabs, value, onChange }) => (
-  <div className="tabs">{tabs.map((t) => <button key={t} className={value === t ? 'on' : ''} onClick={() => onChange(t)}>{t}</button>)}</div>
+  <Deslizante className="tabs">{tabs.map((t) => <button key={t} className={value === t ? 'on' : ''} onClick={() => onChange(t)}>{t}</button>)}</Deslizante>
 )
 export const Loading = () => <div className="loading"><img src="./icons/mono-dourado.svg" alt="" width="72" height="68" className="pulse" /><p>Carregando…</p></div>
 
